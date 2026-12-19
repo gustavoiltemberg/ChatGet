@@ -6,6 +6,13 @@
 //   - Escolher X ou O para si
 //   - Adversário aceita e entra como o outro símbolo
 //   - A cada rodada, o início alterna entre X e O
+//
+// Modo CPU:
+//   - X (humano) e O (CPU) alternam quem começa a cada rodada
+//
+// Se um jogador sair/fechar/trocar de modo durante a partida,
+// o outro recebe "oponente saiu" e volta automaticamente para
+// a escolha de adversário.
 // ============================================================
 
 const JogoVelha = (() => {
@@ -32,6 +39,9 @@ const JogoVelha = (() => {
     let meuNome = null;
     let escolhaFeita = false;
     let adversarioSelecionado = null;
+
+    // CPU — alternância de início
+    let proximoInicioCPU = 'X';
 
     const LINHAS = [
         [0, 1, 2], [3, 4, 5], [6, 7, 8],
@@ -182,6 +192,11 @@ const JogoVelha = (() => {
 
         overlay.querySelectorAll('.velha-modo').forEach(btn => {
             btn.addEventListener('click', () => {
+                // ✅ Se estava em partida online, avisa o oponente antes de trocar
+                if (modo === 'pvp-online' && salaAtual && jogoAtivo) {
+                    sairDaSalaOnline(true); // envia status 'encerrada'
+                }
+
                 overlay.querySelectorAll('.velha-modo').forEach(b => b.classList.remove('ativo'));
                 btn.classList.add('ativo');
                 modo = btn.dataset.modo;
@@ -202,6 +217,7 @@ const JogoVelha = (() => {
                 atualizarPlacar();
 
                 if (modo === 'cpu') {
+                    proximoInicioCPU = 'X';
                     novaRodadaLocal();
                 } else {
                     atualizarStatus('Escolha um adversário');
@@ -365,6 +381,7 @@ const JogoVelha = (() => {
             overlay.querySelector('#velha-adversarios').style.display = 'none';
             overlay.querySelector('#velha-escolha').style.display = 'none';
             overlay.querySelector('#velha-online-info').style.display = 'none';
+            proximoInicioCPU = 'X';
             novaRodadaLocal();
         }
         tocarSom('entrou');
@@ -372,7 +389,7 @@ const JogoVelha = (() => {
 
     function fechar() {
         if (!overlay) return;
-        sairDaSalaOnline();
+        sairDaSalaOnline(true); // ✅ avisa o oponente que saiu
         if (window.__unsubVelhaAdv) { try { window.__unsubVelhaAdv(); } catch (_) {} window.__unsubVelhaAdv = null; }
         overlay.classList.remove('show');
         document.body.style.overflow = '';
@@ -409,7 +426,7 @@ const JogoVelha = (() => {
                 jogadorAlvoId: alvo.id,
                 jogadorAlvoNome: alvo.name,
                 tabuleiro: Array(9).fill(null),
-                vez: 'X', // 1ª rodada: X começa
+                vez: 'X',
                 status: 'aguardando',
                 vencedor: null,
                 placar: { X: 0, O: 0, empates: 0 },
@@ -457,7 +474,7 @@ const JogoVelha = (() => {
 
                 const atualizacao = {
                     status: 'jogando',
-                    vez: 'X' // 1ª rodada: X começa
+                    vez: 'X'
                 };
                 if (meuSimboloNaSala === 'X') {
                     atualizacao.jogadorX = meuUser.id;
@@ -555,15 +572,28 @@ const JogoVelha = (() => {
                 }
             }
         } else if (data.status === 'encerrada') {
+            // ✅ Oponente saiu/encerrou a sala durante a partida
             jogoAtivo = false;
             if (salaAtual) {
+                const nomeOponente = oponenteNome || 'O oponente';
                 sairDaSalaOnline();
-                voltarParaAdversarios('A sala foi encerrada.');
+                overlay.querySelector('#velha-status').textContent =
+                    `⚠️ ${nomeOponente} saiu da partida. Voltando para escolher um novo adversário...`;
+                overlay.querySelector('#velha-status').className = 'velha-status';
+
+                // Após 1.5s, volta para a tela de adversários
+                setTimeout(() => {
+                    if (overlay.classList.contains('show')) {
+                        voltarParaAdversarios(`⚠️ ${nomeOponente} saiu. Escolha um novo adversário.`);
+                    }
+                }, 1500);
             }
         }
     }
 
-    function sairDaSalaOnline() {
+    // ---------- SAIR DA SALA ONLINE ----------
+    // Se `avisar` for true, garante que o status vá para 'encerrada'
+    function sairDaSalaOnline(avisar = false) {
         if (unsubSala) { try { unsubSala(); } catch (_) {} unsubSala = null; }
         if (salaAtual && db) {
             import("https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js").then((fs) => {
@@ -583,6 +613,9 @@ const JogoVelha = (() => {
         jogoAtivo = false;
         escolhaFeita = false;
         adversarioSelecionado = null;
+        placar = { X: 0, O: 0, empates: 0 };
+        atualizarPlacar();
+
         overlay.querySelector('#velha-adversarios').style.display = 'block';
         overlay.querySelector('#velha-escolha').style.display = 'none';
         overlay.querySelector('#velha-online-info').style.display = 'block';
@@ -591,12 +624,19 @@ const JogoVelha = (() => {
         carregarAdversarios();
     }
 
-    // ---------- LÓGICA LOCAL (CPU) ----------
+    // ---------- LÓGICA LOCAL (CPU) COM ALTERNÂNCIA ----------
     function novaRodadaLocal() {
         limparTabuleiro();
         jogoAtivo = true;
-        jogadorAtual = 'X';
+        jogadorAtual = proximoInicioCPU;
+
+        proximoInicioCPU = proximoInicioCPU === 'X' ? 'O' : 'X';
+
         atualizarStatus();
+
+        if (jogadorAtual === 'O' && modo === 'cpu') {
+            setTimeout(jogadaCPU, 450);
+        }
     }
 
     // ---------- RESET ONLINE COM ALTERNÂNCIA X/O ----------
@@ -608,7 +648,6 @@ const JogoVelha = (() => {
                 if (!snap.exists()) return;
                 const data = snap.data();
 
-                // ✅ Alterna: se a vez atual era X, próxima é O; se era O, próxima é X
                 const vezAtual = data.vez || 'X';
                 const proximoInicio = vezAtual === 'X' ? 'O' : 'X';
 
