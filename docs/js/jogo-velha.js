@@ -2,12 +2,10 @@
 // JOGO DA VELHA (ONLINE PvP via Firestore) + CPU local
 // ============================================================
 // Fluxo Online:
-//   1) Jogador escolhe um adversário na lista de online
-//   2) Escolhe X ou O para si
-//   3) A sala é criada com jogadorAlvoId = UID do adversário
-//   4) O adversário aceita e entra como o outro símbolo
-//   5) 1ª rodada: X começa
-//      Rodadas seguintes: quem venceu começa; empate → sorteio
+//   - Escolher adversário
+//   - Escolher X ou O para si
+//   - Adversário aceita e entra como o outro símbolo
+//   - A cada rodada, o início alterna entre X e O
 // ============================================================
 
 const JogoVelha = (() => {
@@ -249,7 +247,6 @@ const JogoVelha = (() => {
         escutarConvites();
     }
 
-    // Escuta salas em que fui escolhido como adversário
     function escutarConvites() {
         if (!db || !meuUser?.id) return;
         import("https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js").then((fs) => {
@@ -412,7 +409,7 @@ const JogoVelha = (() => {
                 jogadorAlvoId: alvo.id,
                 jogadorAlvoNome: alvo.name,
                 tabuleiro: Array(9).fill(null),
-                vez: 'X',
+                vez: 'X', // 1ª rodada: X começa
                 status: 'aguardando',
                 vencedor: null,
                 placar: { X: 0, O: 0, empates: 0 },
@@ -535,7 +532,6 @@ const JogoVelha = (() => {
             jogoAtivo = true;
             jogadorAtual = data.vez;
 
-            // ✅ Esconde lista de adversários e botões X/O quando a partida começa
             overlay.querySelector('#velha-adversarios').style.display = 'none';
             overlay.querySelector('#velha-escolha').style.display = 'none';
 
@@ -603,7 +599,7 @@ const JogoVelha = (() => {
         atualizarStatus();
     }
 
-    // ---------- RESET ONLINE COM REGRA DE INÍCIO ----------
+    // ---------- RESET ONLINE COM ALTERNÂNCIA X/O ----------
     function resetarRodadaOnline() {
         if (!db || !salaAtual) return;
         import("https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js").then((fs) => {
@@ -612,17 +608,9 @@ const JogoVelha = (() => {
                 if (!snap.exists()) return;
                 const data = snap.data();
 
-                let proximoInicio;
-                if (data.vencedor === 'empate') {
-                    // ✅ Empate → novo sorteio
-                    proximoInicio = Math.random() < 0.5 ? 'X' : 'O';
-                } else if (data.vencedor === 'X' || data.vencedor === 'O') {
-                    // ✅ Quem venceu começa
-                    proximoInicio = data.vencedor;
-                } else {
-                    // Sem vencedor definido → sorteio
-                    proximoInicio = Math.random() < 0.5 ? 'X' : 'O';
-                }
+                // ✅ Alterna: se a vez atual era X, próxima é O; se era O, próxima é X
+                const vezAtual = data.vez || 'X';
+                const proximoInicio = vezAtual === 'X' ? 'O' : 'X';
 
                 updateDoc(doc(db, "velha_partidas", salaAtual), {
                     tabuleiro: Array(9).fill(null),
@@ -637,15 +625,21 @@ const JogoVelha = (() => {
     function zerarPlacarOnline() {
         if (!db || !salaAtual) return;
         import("https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js").then((fs) => {
-            const { doc, updateDoc } = fs;
-            const inicio = Math.random() < 0.5 ? 'X' : 'O';
-            updateDoc(doc(db, "velha_partidas", salaAtual), {
-                tabuleiro: Array(9).fill(null),
-                vez: inicio,
-                status: 'jogando',
-                vencedor: null,
-                placar: { X: 0, O: 0, empates: 0 }
-            }).catch(() => {});
+            const { doc, getDoc, updateDoc } = fs;
+            getDoc(doc(db, "velha_partidas", salaAtual)).then((snap) => {
+                if (!snap.exists()) return;
+                const data = snap.data();
+                const vezAtual = data.vez || 'X';
+                const proximoInicio = vezAtual === 'X' ? 'O' : 'X';
+
+                updateDoc(doc(db, "velha_partidas", salaAtual), {
+                    tabuleiro: Array(9).fill(null),
+                    vez: proximoInicio,
+                    status: 'jogando',
+                    vencedor: null,
+                    placar: { X: 0, O: 0, empates: 0 }
+                }).catch(() => {});
+            });
         }).catch(() => {});
     }
 
