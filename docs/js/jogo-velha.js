@@ -5,7 +5,8 @@
 //   - Escolher adversário
 //   - Escolher X ou O para si
 //   - Adversário aceita e entra como o outro símbolo
-//   - A cada rodada, o início alterna entre X e O
+//   - A cada rodada, o início alterna entre X e O (fixo: X→O→X→O...)
+//     independente de quem ganhou/empatou
 //
 // Modo CPU:
 //   - X (humano) e O (CPU) alternam quem começa a cada rodada
@@ -420,6 +421,7 @@ const JogoVelha = (() => {
                 jogadorAlvoNome: alvo.name,
                 tabuleiro: Array(9).fill(null),
                 vez: 'X',
+                iniciador: 'X',          // ✅ registra quem começa a rodada
                 status: 'aguardando',
                 vencedor: null,
                 placar: { X: 0, O: 0, empates: 0 },
@@ -465,9 +467,11 @@ const JogoVelha = (() => {
                     return;
                 }
 
+                const iniciadorSala = data.iniciador || 'X';
                 const atualizacao = {
                     status: 'jogando',
-                    vez: 'X'
+                    vez: iniciadorSala,       // ✅ primeira rodada: quem é o iniciador
+                    iniciador: iniciadorSala   // ✅ preserva o iniciador
                 };
                 if (meuSimboloNaSala === 'X') {
                     atualizacao.jogadorX = meuUser.id;
@@ -618,46 +622,64 @@ const JogoVelha = (() => {
         }
     }
 
-    // ---------- RESET ONLINE COM ALTERNÂNCIA X/O ----------
+    // ---------- RESET ONLINE COM ALTERNÂNCIA X→O FIXA (transação) ----------
     function resetarRodadaOnline() {
         if (!db || !salaAtual) return;
         import("https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js").then((fs) => {
-            const { doc, getDoc, updateDoc } = fs;
-            getDoc(doc(db, "velha_partidas", salaAtual)).then((snap) => {
+            const { doc, runTransaction } = fs;
+            runTransaction(db, async (tx) => {
+                const ref = doc(db, "velha_partidas", salaAtual);
+                const snap = await tx.get(ref);
                 if (!snap.exists()) return;
+
                 const data = snap.data();
 
-                const vezAtual = data.vez || 'X';
-                const proximoInicio = vezAtual === 'X' ? 'O' : 'X';
+                // Só alterna se a rodada estiver finalizada.
+                // Evita reset duplo quando os dois jogadores clicam ao mesmo tempo.
+                if (data.status !== 'finalizada') return;
 
-                updateDoc(doc(db, "velha_partidas", salaAtual), {
+                // Alternância fixa: X → O → X → O... independente do resultado
+                const iniciadorAnterior = data.iniciador || 'X';
+                const proximoInicio = iniciadorAnterior === 'X' ? 'O' : 'X';
+
+                tx.update(ref, {
                     tabuleiro: Array(9).fill(null),
                     vez: proximoInicio,
+                    iniciador: proximoInicio,   // ✅ registra o novo iniciador
                     status: 'jogando',
                     vencedor: null
-                }).catch(() => {});
-            });
+                });
+            }).catch(() => {});
         }).catch(() => {});
     }
 
     function zerarPlacarOnline() {
         if (!db || !salaAtual) return;
         import("https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js").then((fs) => {
-            const { doc, getDoc, updateDoc } = fs;
-            getDoc(doc(db, "velha_partidas", salaAtual)).then((snap) => {
+            const { doc, runTransaction } = fs;
+            runTransaction(db, async (tx) => {
+                const ref = doc(db, "velha_partidas", salaAtual);
+                const snap = await tx.get(ref);
                 if (!snap.exists()) return;
-                const data = snap.data();
-                const vezAtual = data.vez || 'X';
-                const proximoInicio = vezAtual === 'X' ? 'O' : 'X';
 
-                updateDoc(doc(db, "velha_partidas", salaAtual), {
+                const data = snap.data();
+
+                // Só alterna se a rodada estiver finalizada.
+                if (data.status !== 'finalizada') return;
+
+                // Alternância fixa: X → O → X → O...
+                const iniciadorAnterior = data.iniciador || 'X';
+                const proximoInicio = iniciadorAnterior === 'X' ? 'O' : 'X';
+
+                tx.update(ref, {
                     tabuleiro: Array(9).fill(null),
                     vez: proximoInicio,
+                    iniciador: proximoInicio,   // ✅
                     status: 'jogando',
                     vencedor: null,
                     placar: { X: 0, O: 0, empates: 0 }
-                }).catch(() => {});
-            });
+                });
+            }).catch(() => {});
         }).catch(() => {});
     }
 
@@ -710,6 +732,7 @@ const JogoVelha = (() => {
         if (modo === 'pvp-online' && salaAtual && db) {
             import("https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js").then((fs) => {
                 const { doc, updateDoc } = fs;
+                // ⚠️ NÃO toca em `iniciador` — ele é a fonte de verdade da alternância
                 updateDoc(doc(db, "velha_partidas", salaAtual), {
                     tabuleiro,
                     vez: vezFinal,
