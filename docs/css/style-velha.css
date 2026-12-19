@@ -30,7 +30,6 @@
     color: #ffffff !important;
 }
 
-/* Ordem: entra logo após o botão de damas */
 .chat__header-scroll #btn-open-velha { order: 7; }
 .chat__header-scroll .chat-theme-btn { order: 8; }
 .chat__header-scroll #btn-som { order: 9; }
@@ -63,7 +62,6 @@ body.blue-theme  .chat__header #btn-open-velha { border-color: #b3d1ff !importan
 body.pink-theme  .chat__header #btn-open-velha { border-color: #ffb3c6 !important; color: #ff477e !important; }
 body.green-theme .chat__header #btn-open-velha { border-color: #a3e4c4 !important; color: #2ecc71 !important; }
 
-/* Mobile: 32px (igual aos outros) */
 @media (max-width: 600px) {
     #btn-open-velha {
         width: 32px !important;
@@ -74,7 +72,7 @@ body.green-theme .chat__header #btn-open-velha { border-color: #a3e4c4 !importan
 }
 
 /* ============================================================
-   ✅ JOGO DA VELHA — OVERLAY E MODAL
+   ✅ JOGO DA VELHA — OVERLAY E MODAL (compacto)
    ============================================================ */
 
 .velha-overlay {
@@ -87,7 +85,7 @@ body.green-theme .chat__header #btn-open-velha { border-color: #a3e4c4 !importan
     -webkit-backdrop-filter: blur(4px);
     align-items: center;
     justify-content: center;
-    padding: 16px;
+    padding: 12px;
     animation: velhaFadeIn 0.2s ease-out;
 }
 .velha-overlay.show { display: flex; }
@@ -99,16 +97,24 @@ body.green-theme .chat__header #btn-open-velha { border-color: #a3e4c4 !importan
 
 .velha-modal {
     width: 100%;
-    max-width: 420px;
-    max-height: 92dvh;
+    max-width: 380px;
+    max-height: 90dvh;
     overflow-y: auto;
     background: #212121;
     color: #f2f2f2;
     border-radius: 14px;
-    padding: 18px;
+    padding: 16px;
     box-shadow: 0 12px 40px rgba(0, 0, 0, 0.6);
     border: 1px solid #333;
     animation: velhaSlideIn 0.22s ease-out;
+    scrollbar-width: thin;
+    scrollbar-color: #555 transparent;
+}
+.velha-modal::-webkit-scrollbar { width: 6px; }
+.velha-modal::-webkit-scrollbar-track { background: transparent; }
+.velha-modal::-webkit-scrollbar-thumb {
+    background: #555;
+    border-radius: 4px;
 }
 
 @keyframes velhaSlideIn {
@@ -120,17 +126,17 @@ body.green-theme .chat__header #btn-open-velha { border-color: #a3e4c4 !importan
     display: flex;
     align-items: center;
     justify-content: space-between;
-    margin-bottom: 14px;
+    margin-bottom: 10px;
 }
 .velha-header h2 {
-    font-size: 1.2rem;
+    font-size: 1.1rem;
     font-weight: 700;
 }
 .velha-close {
     background: transparent;
     border: none;
     color: #aaa;
-    font-size: 1.8rem;
+    font-size: 1.6rem;
     line-height: 1;
     cursor: pointer;
     padding: 0 6px;
@@ -141,21 +147,24 @@ body.green-theme .chat__header #btn-open-velha { border-color: #a3e4c4 !importan
 /* ================= BOTÕES DE MODO ================= */
 .velha-modos {
     display: flex;
-    gap: 8px;
-    margin-bottom: 12px;
+    gap: 6px;
+    margin-bottom: 10px;
 }
 .velha-modo {
     flex: 1;
-    padding: 10px 8px;
+    padding: 8px 6px;
     border-radius: 8px;
     border: 1px solid #444;
     background: #2a2a2a;
     color: #ddd;
-    font-size: 0.8rem;
+    font-size: 0.72rem;
     font-weight: 600;
     cursor: pointer;
     transition: background 0.2s, border-color 0.2s, color 0.2s, transform 0.15s, box-shadow 0.2s;
     outline: none;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
 }
 .velha-modo:hover {
     background: #3a3a3a;
@@ -185,27 +194,27 @@ body.green-theme .chat__header #btn-open-velha { border-color: #a3e4c4 !importan
 /* ================= PLACAR ================= */
 .velha-placar {
     display: flex;
-    gap: 8px;
-    margin-bottom: 12px;
+    gap: 6px;
+    margin-bottom: 10px;
 }
 .velha-placar-item {
     flex: 1;
     background: #191919;
     border-radius: 8px;
-    padding: 8px 6px;
+    padding: 6px 4px;
     text-align: center;
     border: 1px solid #2e2e2e;
 }
 .velha-placar-label {
     display: block;
-    font-size: 0.65rem;
+    font-size: 0.6rem;
     text-transform: uppercase;
     letter-spacing: 1px;
     color: #888;
     margin-bottom: 2px;
 }
 .velha-placar-valor {
-    font-size: 1.3rem;
+    font-size: 1.15rem;
     font-weight: 800;
 }
 .velha-x .velha-placar-valor    { color: #ff6b6b; }
@@ -215,10 +224,10 @@ body.green-theme .chat__header #btn-open-velha { border-color: #a3e4c4 !importan
 /* ================= STATUS ================= */
 .velha-status {
     text-align: center;
-    font-size: 0.9rem;
+    font-size: 0.82rem;
     font-weight: 700;
-    margin-bottom: 12px;
-    padding: 8px;
+    margin-bottom: 10px;
+    padding: 7px;
     border-radius: 8px;
     background: #191919;
     border: 1px solid #2e2e2e;
@@ -230,8 +239,8 @@ body.green-theme .chat__header #btn-open-velha { border-color: #a3e4c4 !importan
 .velha-tabuleiro {
     display: grid;
     grid-template-columns: repeat(3, 1fr);
-    gap: 8px;
-    margin-bottom: 14px;
+    gap: 6px;
+    margin-bottom: 10px;
 }
 .velha-celula {
     aspect-ratio: 1 / 1;
@@ -239,7 +248,7 @@ body.green-theme .chat__header #btn-open-velha { border-color: #a3e4c4 !importan
     border: 1px solid #333;
     background: #191919;
     color: #f2f2f2;
-    font-size: 2.4rem;
+    font-size: 2.2rem;
     font-weight: 800;
     display: flex;
     align-items: center;
@@ -257,7 +266,6 @@ body.green-theme .chat__header #btn-open-velha { border-color: #a3e4c4 !importan
 .velha-celula.velha-x { color: #ff6b6b; }
 .velha-celula.velha-o { color: #4dabf7; }
 
-/* ✅ Animação de vitória (TEMA ESCURO) — troca de fundo + pulso verde */
 .velha-celula.velha-win {
     animation: velhaWinPulse 0.8s ease-in-out infinite alternate;
 }
@@ -275,15 +283,15 @@ body.green-theme .chat__header #btn-open-velha { border-color: #a3e4c4 !importan
 /* ================= AÇÕES ================= */
 .velha-acoes {
     display: flex;
-    gap: 8px;
-    margin-bottom: 10px;
+    gap: 6px;
+    margin-bottom: 8px;
 }
 .velha-btn {
     flex: 1;
-    padding: 10px;
+    padding: 8px;
     border-radius: 8px;
     border: 1px solid transparent;
-    font-size: 0.82rem;
+    font-size: 0.75rem;
     font-weight: 700;
     cursor: pointer;
     transition: 0.2s;
@@ -306,16 +314,16 @@ body.green-theme .chat__header #btn-open-velha { border-color: #a3e4c4 !importan
     align-items: center;
     justify-content: center;
     gap: 6px;
-    font-size: 0.75rem;
+    font-size: 0.72rem;
     color: #aaa;
 }
 .velha-dif {
-    padding: 5px 10px;
+    padding: 4px 8px;
     border-radius: 6px;
     border: 1px solid #444;
     background: #2a2a2a;
     color: #ddd;
-    font-size: 0.72rem;
+    font-size: 0.68rem;
     font-weight: 600;
     cursor: pointer;
     transition: background 0.2s, border-color 0.2s, color 0.2s, transform 0.15s, box-shadow 0.2s;
@@ -350,7 +358,8 @@ body.green-theme .chat__header #btn-open-velha { border-color: #a3e4c4 !importan
    ============================================================ */
 
 /* --- TEMA CLARO --- */
-body.light-theme .velha-modal { background: #ffffff; color: #1c1e21; border-color: #e5e5e5; }
+body.light-theme .velha-modal { background: #ffffff; color: #1c1e21; border-color: #e5e5e5; scrollbar-color: #bbb transparent; }
+body.light-theme .velha-modal::-webkit-scrollbar-thumb { background: #bbb; }
 body.light-theme .velha-placar-item,
 body.light-theme .velha-status,
 body.light-theme .velha-celula { background: #f7f8fa; border-color: #e5e5e5; }
@@ -374,7 +383,8 @@ body.light-theme .velha-dif.ativo:hover {
 body.light-theme .velha-btn-zerar { background: #f0f2f5; color: #1c1e21; border-color: #ccd0d5; }
 
 /* --- TEMA AZUL --- */
-body.blue-theme .velha-modal { background: #e6f0ff; color: #0f2a4a; border-color: #b3d1ff; }
+body.blue-theme .velha-modal { background: #e6f0ff; color: #0f2a4a; border-color: #b3d1ff; scrollbar-color: #99c2ff transparent; }
+body.blue-theme .velha-modal::-webkit-scrollbar-thumb { background: #99c2ff; }
 body.blue-theme .velha-placar-item,
 body.blue-theme .velha-status,
 body.blue-theme .velha-celula { background: #ffffff; border-color: #b3d1ff; }
@@ -398,7 +408,8 @@ body.blue-theme .velha-dif.ativo:hover {
 body.blue-theme .velha-btn-zerar { background: #ffffff; color: #0d6efd; border-color: #b3d1ff; }
 
 /* --- TEMA ROSA --- */
-body.pink-theme .velha-modal { background: #fff0f3; color: #4a0e17; border-color: #ffb3c6; }
+body.pink-theme .velha-modal { background: #fff0f3; color: #4a0e17; border-color: #ffb3c6; scrollbar-color: #ffb3c6 transparent; }
+body.pink-theme .velha-modal::-webkit-scrollbar-thumb { background: #ffb3c6; }
 body.pink-theme .velha-placar-item,
 body.pink-theme .velha-status,
 body.pink-theme .velha-celula { background: #ffffff; border-color: #ffb3c6; }
@@ -422,7 +433,8 @@ body.pink-theme .velha-dif.ativo:hover {
 body.pink-theme .velha-btn-zerar { background: #ffffff; color: #ff477e; border-color: #ffb3c6; }
 
 /* --- TEMA VERDE --- */
-body.green-theme .velha-modal { background: #e8f8f0; color: #0a2e14; border-color: #a3e4c4; }
+body.green-theme .velha-modal { background: #e8f8f0; color: #0a2e14; border-color: #a3e4c4; scrollbar-color: #a3e4c4 transparent; }
+body.green-theme .velha-modal::-webkit-scrollbar-thumb { background: #a3e4c4; }
 body.green-theme .velha-placar-item,
 body.green-theme .velha-status,
 body.green-theme .velha-celula { background: #ffffff; border-color: #a3e4c4; }
@@ -446,80 +458,75 @@ body.green-theme .velha-dif.ativo:hover {
 body.green-theme .velha-btn-zerar { background: #ffffff; color: #2ecc71; border-color: #a3e4c4; }
 
 /* ============================================================
-   ✅ DESTAQUE DE VITÓRIA POR TEMA (mesmo efeito do escuro,
-   adaptado à cor de fundo de cada tema — sem ficar preto)
+   ✅ DESTAQUE DE VITÓRIA POR TEMA
    ============================================================ */
 
-/* Tema Claro: pulsa para um verde-menta claro */
-body.light-theme .velha-celula.velha-win {
-    animation: velhaWinPulseLight 0.8s ease-in-out infinite alternate;
-}
+body.light-theme .velha-celula.velha-win { animation: velhaWinPulseLight 0.8s ease-in-out infinite alternate; }
 @keyframes velhaWinPulseLight {
-    from {
-        box-shadow: 0 0 0 0 rgba(46, 204, 113, 0.0);
-        background: #f7f8fa;
-    }
-    to {
-        box-shadow: 0 0 0 6px rgba(46, 204, 113, 0.45);
-        background: #d4f5e2;
-    }
+    from { box-shadow: 0 0 0 0 rgba(46, 204, 113, 0.0); background: #f7f8fa; }
+    to   { box-shadow: 0 0 0 6px rgba(46, 204, 113, 0.45); background: #d4f5e2; }
 }
 
-/* Tema Azul: pulsa para um azul-esverdeado claro */
-body.blue-theme .velha-celula.velha-win {
-    animation: velhaWinPulseBlue 0.8s ease-in-out infinite alternate;
-}
+body.blue-theme .velha-celula.velha-win { animation: velhaWinPulseBlue 0.8s ease-in-out infinite alternate; }
 @keyframes velhaWinPulseBlue {
-    from {
-        box-shadow: 0 0 0 0 rgba(46, 204, 113, 0.0);
-        background: #ffffff;
-    }
-    to {
-        box-shadow: 0 0 0 6px rgba(46, 204, 113, 0.45);
-        background: #d4f5e2;
-    }
+    from { box-shadow: 0 0 0 0 rgba(46, 204, 113, 0.0); background: #ffffff; }
+    to   { box-shadow: 0 0 0 6px rgba(46, 204, 113, 0.45); background: #d4f5e2; }
 }
 
-/* Tema Rosa: pulsa para um rosa-esverdeado claro */
-body.pink-theme .velha-celula.velha-win {
-    animation: velhaWinPulsePink 0.8s ease-in-out infinite alternate;
-}
+body.pink-theme .velha-celula.velha-win { animation: velhaWinPulsePink 0.8s ease-in-out infinite alternate; }
 @keyframes velhaWinPulsePink {
-    from {
-        box-shadow: 0 0 0 0 rgba(46, 204, 113, 0.0);
-        background: #ffffff;
-    }
-    to {
-        box-shadow: 0 0 0 6px rgba(46, 204, 113, 0.45);
-        background: #d4f5e2;
-    }
+    from { box-shadow: 0 0 0 0 rgba(46, 204, 113, 0.0); background: #ffffff; }
+    to   { box-shadow: 0 0 0 6px rgba(46, 204, 113, 0.45); background: #d4f5e2; }
 }
 
-/* Tema Verde: pulsa para um verde-claro */
-body.green-theme .velha-celula.velha-win {
-    animation: velhaWinPulseGreen 0.8s ease-in-out infinite alternate;
-}
+body.green-theme .velha-celula.velha-win { animation: velhaWinPulseGreen 0.8s ease-in-out infinite alternate; }
 @keyframes velhaWinPulseGreen {
-    from {
-        box-shadow: 0 0 0 0 rgba(46, 204, 113, 0.0);
-        background: #ffffff;
-    }
-    to {
-        box-shadow: 0 0 0 6px rgba(46, 204, 113, 0.45);
-        background: #d4f5e2;
-    }
+    from { box-shadow: 0 0 0 0 rgba(46, 204, 113, 0.0); background: #ffffff; }
+    to   { box-shadow: 0 0 0 6px rgba(46, 204, 113, 0.45); background: #d4f5e2; }
 }
 
-/* Garante que o X/O permaneça legível durante a animação em todos os temas */
 .velha-celula.velha-x.velha-win { color: #ff6b6b !important; }
 .velha-celula.velha-o.velha-win { color: #4dabf7 !important; }
 
+/* ================= INFO ONLINE ================= */
+.velha-online-info {
+    background: #191919;
+    border: 1px solid #2e2e2e;
+    border-radius: 8px;
+    padding: 7px 9px;
+    color: #aaa;
+    font-size: 0.72rem;
+    line-height: 1.35;
+    text-align: center;
+    word-break: break-word;
+}
+body.light-theme .velha-online-info { background: #f7f8fa; color: #65676b; border-color: #e5e5e5; }
+body.blue-theme  .velha-online-info { background: #ffffff; color: #0a58ca; border-color: #b3d1ff; }
+body.pink-theme  .velha-online-info { background: #ffffff; color: #d6336c; border-color: #ffb3c6; }
+body.green-theme .velha-online-info { background: #ffffff; color: #27ae60; border-color: #a3e4c4; }
+
 /* ================= MOBILE ================= */
 @media (max-width: 600px) {
-    .velha-modal { padding: 14px; border-radius: 12px; }
-    .velha-celula { font-size: 2rem; border-radius: 8px; }
-    .velha-header h2 { font-size: 1.05rem; }
-    .velha-placar-valor { font-size: 1.1rem; }
-    .velha-modo { font-size: 0.72rem; padding: 8px 6px; }
-    .velha-btn { font-size: 0.75rem; padding: 9px; }
+    .velha-modal { padding: 12px; border-radius: 12px; max-height: 88dvh; }
+    .velha-celula { font-size: 1.8rem; border-radius: 8px; }
+    .velha-header h2 { font-size: 1rem; }
+    .velha-placar-valor { font-size: 1rem; }
+    .velha-modo { font-size: 0.66rem; padding: 7px 4px; }
+    .velha-btn { font-size: 0.7rem; padding: 8px; }
+}
+
+.btn-desafiar-velha {
+    background: transparent;
+    border: none;
+    color: #4dabf7;
+    font-size: 0.95rem;
+    cursor: pointer;
+    padding: 2px 4px;
+    border-radius: 4px;
+    flex-shrink: 0;
+    transition: background 0.2s, transform 0.2s;
+}
+.btn-desafiar-velha:hover {
+    background: rgba(77, 171, 247, 0.2);
+    transform: scale(1.15);
 }

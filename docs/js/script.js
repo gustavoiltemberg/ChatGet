@@ -26,7 +26,6 @@ import { obterUrlAvatar } from "./avatar.js";
 
 import { iniciarJogoDamas } from "./damas.js";
 
-
 // =====================================================================
 // CONFIGURAÇÃO DO FIREBASE
 // =====================================================================
@@ -154,10 +153,10 @@ const unsubs = {
     users: null,
     bans: null,
     banCheck: null,
-    accountCheck: null, // ⬅️ Adicione esta linha
+    accountCheck: null,
     myRole: null,
     typing: null,
-    pinned: null, // 🔑 FIXAR: Novo listener
+    pinned: null,
 };
 
 const cleanupAllListeners = () => {
@@ -173,7 +172,6 @@ let estaDigitando = false;
 // =====================================================================
 // FUNÇÕES AUXILIARES
 // =====================================================================
-// ✅ FUNÇÃO AUXILIAR: Formata o nome para exibição (primeira letra maiúscula)
 const formatarNomeExibicao = (nome) => {
     if (!nome) return "Anônimo";
     return nome.charAt(0).toUpperCase() + nome.slice(1).toLowerCase();
@@ -216,7 +214,6 @@ const buildContentNode = (content) => {
         img.loading = "lazy";
         container.appendChild(img);
     } else {
-        // Divide o texto pelas URLs sem usar innerHTML (100% protegido contra XSS)
         const urlRegex = /(https?:\/\/[^\s]+|www\.[^\s]+)/gi;
         const partes = String(content).split(urlRegex);
 
@@ -551,7 +548,6 @@ const atualizarInterfaceMensagens = () => {
 // =====================================================================
 // MENSAGEM FIXADA (PIN)
 // =====================================================================
-// 🔑 FIXAR: Função para escutar a mensagem fixada
 const listenToPinnedMessage = () => {
     if (unsubs.pinned) unsubs.pinned();
     
@@ -562,9 +558,7 @@ const listenToPinnedMessage = () => {
             const data = docSnap.data();
             const remetente = formatarNomeExibicao(data.sender);
             
-            // Remove o estado de expandido ao carregar uma nova mensagem fixada
             pinnedBar.classList.remove("expanded");
-
             pinnedText.innerHTML = "";
 
             const spanRemetente = document.createElement("strong");
@@ -593,16 +587,11 @@ const listenToPinnedMessage = () => {
     });
 };
 
-// 🔑 EVENTO PARA EXPANDIR / RECOLHER A MENSAGEM FIXADA AO CLICAR NELA
 pinnedBar.addEventListener("click", (e) => {
-    // Se o clique for no botão de desafixar (X), não faz nada aqui para não conflitar
     if (e.target.closest("#btn-unpin")) return;
-    
-    // Adiciona ou remove a classe 'expanded'
     pinnedBar.classList.toggle("expanded");
 });
 
-// 🔑 FIXAR: Evento para desafixar
 btnUnpin.addEventListener("click", async () => {
     if (!user.isAdmin && !user.isModerator && !user.isGuardian && !user.isHelper) {
         return alert("Apenas administradores, moderadores, guardiões e ajudantes podem desafixar.");
@@ -681,7 +670,6 @@ const listenToMessages = () => {
 // =====================================================================
 // LISTA DE ONLINE E BANIDOS
 // =====================================================================
-// Fecha o menu de moderação ao clicar fora ou pressionar ESC
 document.addEventListener("click", () => {
     document.querySelectorAll(".user-context-menu").forEach((m) => m.remove());
 });
@@ -700,7 +688,6 @@ const listenToOnlineUsers = () => {
         const agora = Date.now();
         const TIMEOUT_MS = 35000;
 
-        // 1. Filtra os usuários online válidos
         const usuariosAtivos = [];
         snapshot.forEach((docSnap) => {
             const u = docSnap.data();
@@ -709,7 +696,6 @@ const listenToOnlineUsers = () => {
             usuariosAtivos.push({ id: docSnap.id, ...u });
         });
 
-        // 2. Define a prioridade de exibição (Admin sempre em 1º lugar)
         const pesoCargo = (u) => {
             if ((u.name || "").toLowerCase() === "admin" || u.isAdmin) return 1;
             if (u.isModerator) return 2;
@@ -725,7 +711,6 @@ const listenToOnlineUsers = () => {
             return (a.name || "").localeCompare(b.name || "");
         });
 
-        // 3. Renderiza a lista já ordenada
         usuariosAtivos.forEach((u) => {
             const li = document.createElement("li");
             const userInfo = document.createElement("div");
@@ -750,6 +735,50 @@ const listenToOnlineUsers = () => {
 
             li.appendChild(userInfo);
             li.classList.add("user--online");
+
+            // ✅ Botão de desafiar no Jogo da Velha (para todos os usuários, exceto você mesmo)
+            if (u.id !== user.id) {
+                const btnDesafiar = document.createElement("button");
+                btnDesafiar.className = "btn-desafiar-velha";
+                btnDesafiar.textContent = "🎮";
+                btnDesafiar.title = `Desafiar ${formatarNomeExibicao(u.name)} no Jogo da Velha`;
+                btnDesafiar.setAttribute("aria-label", btnDesafiar.title);
+
+                btnDesafiar.addEventListener("click", async (e) => {
+                    e.stopPropagation();
+                    if (!window.JogoVelha) return;
+
+                    const salaId = 'sala_' + user.id + '_' + Date.now();
+                    try {
+                        const { setDoc, doc } = await import("https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js");
+
+                        await setDoc(doc(db, "velha_partidas", salaId), {
+                            jogadorX: user.id,
+                            jogadorXNome: user.name,
+                            jogadorO: null,
+                            jogadorONome: null,
+                            tabuleiro: Array(9).fill(null),
+                            vez: 'X',
+                            status: 'aguardando',
+                            vencedor: null,
+                            criadaEm: Date.now()
+                        });
+
+                        await setDoc(doc(db, "velha_convites", u.id), {
+                            de: user.name,
+                            sala: salaId,
+                            criadoEm: Date.now()
+                        });
+
+                        alert(`Convite enviado para ${formatarNomeExibicao(u.name)}!`);
+                    } catch (err) {
+                        console.error("Erro ao desafiar:", err);
+                        alert("Erro ao enviar convite.");
+                    }
+                });
+
+                li.appendChild(btnDesafiar);
+            }
 
             if (user.isAdmin && (u.name || "").toLowerCase() !== "admin") {
                 const btnMenu = document.createElement("button");
@@ -954,6 +983,15 @@ const entrarNoChat = async (uid, nome) => {
         iniciarJogoDamas(db, user);
     } catch (e) {
         console.error("Erro ao carregar Damas:", e);
+    }
+
+    // ✅ Inicializa o Jogo da Velha com Firebase + usuário
+    try {
+        if (window.JogoVelha && typeof window.JogoVelha.initFirebase === 'function') {
+            window.JogoVelha.initFirebase(db, user);
+        }
+    } catch (e) {
+        console.error("Erro ao carregar Jogo da Velha:", e);
     }
 
     unsubs.typing = ouvirDigitando(db, user.id, (nomes) => {
@@ -1220,14 +1258,12 @@ btnEditName.addEventListener("click", async () => {
                 unsubs.accountCheck = null;
             }
 
-            // 1. Apaga o registro antigo apenas se ele existir
             const antigoRef = doc(db, "nomes_registrados", nomeAntigo);
             const antigoSnap = await getDoc(antigoRef);
             if (antigoSnap.exists()) {
                 await deleteDoc(antigoRef);
             }
 
-            // 2. Cria o novo registro apenas se ainda não existir (evita erro de 'update')
             if (!novoNomeSnap.exists()) {
                 await setDoc(novoNomeRef, { uid: user.id });
             }
@@ -1285,6 +1321,11 @@ btnEditEmail.addEventListener("click", async () => {
 });
 
 const cleanupChatSession = async () => {
+    // ✅ Fecha o Jogo da Velha ao limpar a sessão
+    if (window.JogoVelha && typeof window.JogoVelha.fechar === 'function') {
+        try { window.JogoVelha.fechar(); } catch (_) {}
+    }
+
     cleanupAllListeners();
     jaIniciado = false;
     logandoManualmente = false;
@@ -1321,6 +1362,11 @@ const cleanupChatSession = async () => {
 btnLogout.addEventListener("click", async () => {
     try {
         if (user.id) {
+            // ✅ Avisa o Jogo da Velha que o usuário saiu
+            if (window.JogoVelha && typeof window.JogoVelha.fechar === 'function') {
+                try { window.JogoVelha.fechar(); } catch (_) {}
+            }
+
             estaDigitando = false;
             clearTimeout(timeoutPararDigitando);
             await pararDeDigitar(db, user.id).catch(() => {});
