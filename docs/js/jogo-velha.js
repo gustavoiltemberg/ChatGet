@@ -31,6 +31,7 @@ const JogoVelha = (() => {
     let oponenteNome = null;
     let meuNome = null;
     let escolhaFeita = false;
+    let adversarioSelecionado = null; // { id, name }
 
     const LINHAS = [
         [0, 1, 2], [3, 4, 5], [6, 7, 8],
@@ -95,7 +96,6 @@ const JogoVelha = (() => {
                     <button type="button" class="velha-modo" data-modo="cpu">🤖 vs CPU</button>
                 </div>
 
-                <!-- ✅ Escolha de adversário (lista de online) -->
                 <div class="velha-adversarios" id="velha-adversarios" style="display:none;">
                     <div class="velha-adversarios-titulo">Escolha o adversário:</div>
                     <div class="velha-adversarios-lista" id="velha-adversarios-lista">
@@ -103,7 +103,6 @@ const JogoVelha = (() => {
                     </div>
                 </div>
 
-                <!-- ✅ Escolha de X ou O -->
                 <div class="velha-escolha" id="velha-escolha" style="display:none;">
                     <button type="button" class="velha-btn-esc velha-btn-x" data-simbolo="X">
                         <span class="velha-esc-simbolo">X</span>
@@ -198,6 +197,7 @@ const JogoVelha = (() => {
                 sairDaSalaOnline();
                 limparTabuleiro();
                 escolhaFeita = false;
+                adversarioSelecionado = null;
                 placar = { X: 0, O: 0, empates: 0 };
                 atualizarPlacar();
 
@@ -239,9 +239,6 @@ const JogoVelha = (() => {
         });
     }
 
-    // ---------- ESTADO AUXILIAR ----------
-    let adversarioSelecionado = null; // { id, name }
-
     // ---------- INTEGRAÇÃO FIREBASE ----------
     function initFirebase(database, usuario) {
         db = database;
@@ -267,10 +264,9 @@ const JogoVelha = (() => {
                 snap.docChanges().forEach((change) => {
                     if (change.type === 'added') {
                         const sala = { id: change.doc.id, ...change.doc.data() };
-                        // Evita notificar a mesma sala mais de uma vez
-                        if (sala._notificada) return;
+                        const simboloDesafiante = sala.jogadorX ? 'X' : 'O';
                         const aceitar = confirm(
-                            `${sala.jogadorXNome || sala.jogadorONome} te desafiou para o Jogo da Velha como ${sala.jogadorXNome ? 'X' : 'O'}! Aceitar?`
+                            `${sala.jogadorXNome || sala.jogadorONome} te desafiou para o Jogo da Velha como ${simboloDesafiante}! Aceitar?`
                         );
                         if (aceitar) {
                             entrarNaSala(sala.id);
@@ -302,7 +298,7 @@ const JogoVelha = (() => {
                     const u = d.data();
                     if (!u.name) return;
                     if (u.ultimaAtividade && (agora - u.ultimaAtividade > TIMEOUT_MS)) return;
-                    if (d.id === meuUser.id) return; // não mostrar a si mesmo
+                    if (d.id === meuUser.id) return;
                     adversarios.push({ id: d.id, ...u });
                 });
 
@@ -387,7 +383,7 @@ const JogoVelha = (() => {
     function criarSalaDesafio(alvo, simboloEscolhido) {
         if (!db || !meuUser?.id || !alvo?.id) return;
         import("https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js").then((fs) => {
-            const { doc, setDoc, onSnapshot, deleteDoc } = fs;
+            const { doc, setDoc, onSnapshot } = fs;
 
             sairDaSalaOnline();
             atualizarStatus('Enviando desafio...');
@@ -443,13 +439,40 @@ const JogoVelha = (() => {
         import("https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js").then((fs) => {
             const { doc, getDoc, setDoc, onSnapshot } = fs;
 
-            getDoc(doc(db, "velha_partidas", salaId)).then((snap) => {
+            getDoc(doc(db, "velha_partidas", salaId)).then(async (snap) => {
                 if (!snap.exists()) return;
                 const data = snap.data();
 
-                const meuSimboloNaSala = data.jogadorX === meuUser.id ? 'X' : 'O';
-                const outroSimbolo = meuSimboloNaSala === 'X' ? 'O' : 'X';
+                // Descobre qual símbolo está livre (quem criou já ocupa um)
+                const xOcupado = !!data.jogadorX;
+                const oOcupado = !!data.jogadorO;
 
+                let meuSimboloNaSala;
+                if (xOcupado && !oOcupado) {
+                    meuSimboloNaSala = 'O';
+                } else if (!xOcupado && oOcupado) {
+                    meuSimboloNaSala = 'X';
+                } else {
+                    alert('Esta sala já está cheia.');
+                    return;
+                }
+
+                // ✅ Atualiza a sala com meu UID/nome no campo correto e muda o status
+                const atualizacao = {
+                    status: 'jogando',
+                    vez: 'X'
+                };
+                if (meuSimboloNaSala === 'X') {
+                    atualizacao.jogadorX = meuUser.id;
+                    atualizacao.jogadorXNome = meuUser.name;
+                } else {
+                    atualizacao.jogadorO = meuUser.id;
+                    atualizacao.jogadorONome = meuUser.name;
+                }
+
+                await setDoc(doc(db, "velha_partidas", salaId), atualizacao, { merge: true });
+
+                // Agora sim configura o estado local
                 salaAtual = salaId;
                 meuSimbolo = meuSimboloNaSala;
                 oponenteNome = meuSimboloNaSala === 'X' ? data.jogadorONome : data.jogadorXNome;
@@ -469,7 +492,7 @@ const JogoVelha = (() => {
                 info.textContent = `Você é ${meuSimbolo} — oponente: ${oponenteNome}`;
 
                 limparTabuleiro();
-                atualizarStatus('Aguardando jogada de X...');
+                atualizarStatus(`Sua vez (${meuSimbolo})`);
 
                 unsubSala = onSnapshot(doc(db, "velha_partidas", salaId), (snap2) => {
                     if (!snap2.exists()) return;
