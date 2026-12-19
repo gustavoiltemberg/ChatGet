@@ -1,11 +1,13 @@
 // ============================================================
 // JOGO DA VELHA (ONLINE PvP via Firestore) + CPU local
 // ============================================================
-// Fluxo Online inspirado no Damas:
-//   1) Jogador A escolhe um adversário na lista de online
-//   2) A escolhe X ou O para si
-//   3) A sala é criada com jogadorAlvoId = UID de B
-//   4) B recebe um convite (alerta) e, ao aceitar, entra como o outro símbolo
+// Fluxo Online:
+//   1) Jogador escolhe um adversário na lista de online
+//   2) Escolhe X ou O para si
+//   3) A sala é criada com jogadorAlvoId = UID do adversário
+//   4) O adversário aceita e entra como o outro símbolo
+//   5) 1ª rodada: X começa
+//      Rodadas seguintes: quem venceu começa; empate → sorteio
 // ============================================================
 
 const JogoVelha = (() => {
@@ -31,7 +33,7 @@ const JogoVelha = (() => {
     let oponenteNome = null;
     let meuNome = null;
     let escolhaFeita = false;
-    let adversarioSelecionado = null; // { id, name }
+    let adversarioSelecionado = null;
 
     const LINHAS = [
         [0, 1, 2], [3, 4, 5], [6, 7, 8],
@@ -443,7 +445,6 @@ const JogoVelha = (() => {
                 if (!snap.exists()) return;
                 const data = snap.data();
 
-                // Descobre qual símbolo está livre (quem criou já ocupa um)
                 const xOcupado = !!data.jogadorX;
                 const oOcupado = !!data.jogadorO;
 
@@ -457,10 +458,9 @@ const JogoVelha = (() => {
                     return;
                 }
 
-                // ✅ Atualiza a sala com meu UID/nome no campo correto e muda o status
                 const atualizacao = {
                     status: 'jogando',
-                    vez: 'X'
+                    vez: 'X' // 1ª rodada: X começa
                 };
                 if (meuSimboloNaSala === 'X') {
                     atualizacao.jogadorX = meuUser.id;
@@ -472,7 +472,6 @@ const JogoVelha = (() => {
 
                 await setDoc(doc(db, "velha_partidas", salaId), atualizacao, { merge: true });
 
-                // Agora sim configura o estado local
                 salaAtual = salaId;
                 meuSimbolo = meuSimboloNaSala;
                 oponenteNome = meuSimboloNaSala === 'X' ? data.jogadorONome : data.jogadorXNome;
@@ -535,9 +534,18 @@ const JogoVelha = (() => {
         } else if (data.status === 'jogando') {
             jogoAtivo = true;
             jogadorAtual = data.vez;
+
+            // ✅ Esconde lista de adversários e botões X/O quando a partida começa
+            overlay.querySelector('#velha-adversarios').style.display = 'none';
+            overlay.querySelector('#velha-escolha').style.display = 'none';
+
             atualizarStatus(data.vez === meuSimbolo ? `Sua vez (${meuSimbolo})` : `Vez do oponente (${data.vez})`);
         } else if (data.status === 'finalizada') {
             jogoAtivo = false;
+
+            overlay.querySelector('#velha-adversarios').style.display = 'none';
+            overlay.querySelector('#velha-escolha').style.display = 'none';
+
             if (data.vencedor === 'empate') {
                 atualizarStatus('🤝 Empate!');
             } else {
@@ -595,16 +603,34 @@ const JogoVelha = (() => {
         atualizarStatus();
     }
 
+    // ---------- RESET ONLINE COM REGRA DE INÍCIO ----------
     function resetarRodadaOnline() {
         if (!db || !salaAtual) return;
         import("https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js").then((fs) => {
-            const { doc, updateDoc } = fs;
-            updateDoc(doc(db, "velha_partidas", salaAtual), {
-                tabuleiro: Array(9).fill(null),
-                vez: 'X',
-                status: 'jogando',
-                vencedor: null
-            }).catch(() => {});
+            const { doc, getDoc, updateDoc } = fs;
+            getDoc(doc(db, "velha_partidas", salaAtual)).then((snap) => {
+                if (!snap.exists()) return;
+                const data = snap.data();
+
+                let proximoInicio;
+                if (data.vencedor === 'empate') {
+                    // ✅ Empate → novo sorteio
+                    proximoInicio = Math.random() < 0.5 ? 'X' : 'O';
+                } else if (data.vencedor === 'X' || data.vencedor === 'O') {
+                    // ✅ Quem venceu começa
+                    proximoInicio = data.vencedor;
+                } else {
+                    // Sem vencedor definido → sorteio
+                    proximoInicio = Math.random() < 0.5 ? 'X' : 'O';
+                }
+
+                updateDoc(doc(db, "velha_partidas", salaAtual), {
+                    tabuleiro: Array(9).fill(null),
+                    vez: proximoInicio,
+                    status: 'jogando',
+                    vencedor: null
+                }).catch(() => {});
+            });
         }).catch(() => {});
     }
 
@@ -612,9 +638,10 @@ const JogoVelha = (() => {
         if (!db || !salaAtual) return;
         import("https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js").then((fs) => {
             const { doc, updateDoc } = fs;
+            const inicio = Math.random() < 0.5 ? 'X' : 'O';
             updateDoc(doc(db, "velha_partidas", salaAtual), {
                 tabuleiro: Array(9).fill(null),
-                vez: 'X',
+                vez: inicio,
                 status: 'jogando',
                 vencedor: null,
                 placar: { X: 0, O: 0, empates: 0 }
