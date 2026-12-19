@@ -61,7 +61,6 @@ const btnEditEmail = document.querySelector("#btn-edit-email");
 const stickersBar = document.querySelector("#stickers-bar");
 const btnGifKeyboard = document.querySelector("#btn-gif-keyboard");
 
-// 🔑 FIXAR: Novos elementos do DOM para a barra de fixados
 const pinnedBar = document.querySelector("#pinned-message-bar");
 const pinnedText = document.querySelector("#pinned-text");
 const btnUnpin = document.querySelector("#btn-unpin");
@@ -106,7 +105,6 @@ audioMensagem.volume = 1.0;
 audioEntrou.volume = 1.0;
 audioSaiu.volume = 1.0;
 
-// ✅ FUNÇÃO PARA DESBLOQUEAR OS ÁUDIOS NO NAVEGADOR
 const desbloquearAudios = () => {
     [audioMensagem, audioEntrou, audioSaiu].forEach(audio => {
         audio.play().then(() => {
@@ -124,7 +122,6 @@ const SILENT_AUDIO = "data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwA
 // =====================================================================
 let somAtivado = false;
 
-// Força o estado correto de visibilidade logo no carregamento da página
 loginSection.style.display = "none";
 chatSection.style.display = "none";
 
@@ -736,50 +733,6 @@ const listenToOnlineUsers = () => {
             li.appendChild(userInfo);
             li.classList.add("user--online");
 
-            // ✅ Botão de desafiar no Jogo da Velha (para todos os usuários, exceto você mesmo)
-            if (u.id !== user.id) {
-                const btnDesafiar = document.createElement("button");
-                btnDesafiar.className = "btn-desafiar-velha";
-                btnDesafiar.textContent = "🎮";
-                btnDesafiar.title = `Desafiar ${formatarNomeExibicao(u.name)} no Jogo da Velha`;
-                btnDesafiar.setAttribute("aria-label", btnDesafiar.title);
-
-                btnDesafiar.addEventListener("click", async (e) => {
-                    e.stopPropagation();
-                    if (!window.JogoVelha) return;
-
-                    const salaId = 'sala_' + user.id + '_' + Date.now();
-                    try {
-                        const { setDoc, doc } = await import("https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js");
-
-                        await setDoc(doc(db, "velha_partidas", salaId), {
-                            jogadorX: user.id,
-                            jogadorXNome: user.name,
-                            jogadorO: null,
-                            jogadorONome: null,
-                            tabuleiro: Array(9).fill(null),
-                            vez: 'X',
-                            status: 'aguardando',
-                            vencedor: null,
-                            criadaEm: Date.now()
-                        });
-
-                        await setDoc(doc(db, "velha_convites", u.id), {
-                            de: user.name,
-                            sala: salaId,
-                            criadoEm: Date.now()
-                        });
-
-                        alert(`Convite enviado para ${formatarNomeExibicao(u.name)}!`);
-                    } catch (err) {
-                        console.error("Erro ao desafiar:", err);
-                        alert("Erro ao enviar convite.");
-                    }
-                });
-
-                li.appendChild(btnDesafiar);
-            }
-
             if (user.isAdmin && (u.name || "").toLowerCase() !== "admin") {
                 const btnMenu = document.createElement("button");
                 btnMenu.textContent = "⋮";
@@ -985,7 +938,6 @@ const entrarNoChat = async (uid, nome) => {
         console.error("Erro ao carregar Damas:", e);
     }
 
-    // ✅ Inicializa o Jogo da Velha com Firebase + usuário
     try {
         if (window.JogoVelha && typeof window.JogoVelha.initFirebase === 'function') {
             window.JogoVelha.initFirebase(db, user);
@@ -1321,7 +1273,6 @@ btnEditEmail.addEventListener("click", async () => {
 });
 
 const cleanupChatSession = async () => {
-    // ✅ Fecha o Jogo da Velha ao limpar a sessão
     if (window.JogoVelha && typeof window.JogoVelha.fechar === 'function') {
         try { window.JogoVelha.fechar(); } catch (_) {}
     }
@@ -1362,7 +1313,6 @@ const cleanupChatSession = async () => {
 btnLogout.addEventListener("click", async () => {
     try {
         if (user.id) {
-            // ✅ Avisa o Jogo da Velha que o usuário saiu
             if (window.JogoVelha && typeof window.JogoVelha.fechar === 'function') {
                 try { window.JogoVelha.fechar(); } catch (_) {}
             }
