@@ -571,3 +571,63 @@ body.green-theme .velha-online-info { background: #ffffff; color: #27ae60; borde
     .velha-btn-esc { padding: 10px 6px; }
     .velha-esc-simbolo { font-size: 1.4rem; }
 }
+
+/* ================= LISTA DE ADVERSÁRIOS ================= */
+.velha-adversarios {
+    margin-bottom: 10px;
+}
+.velha-adversarios-titulo {
+    font-size: 0.72rem;
+    font-weight: 600;
+    color: #aaa;
+    margin-bottom: 6px;
+    text-align: center;
+}
+.velha-adversarios-lista {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    justify-content: center;
+    max-height: 90px;
+    overflow-y: auto;
+    padding: 4px;
+    background: #191919;
+    border: 1px solid #2e2e2e;
+    border-radius: 8px;
+}
+.velha-adversarios-vazio {
+    font-size: 0.72rem;
+    color: #888;
+    text-align: center;
+    padding: 6px;
+}
+.velha-adversario-btn {
+    padding: 6px 12px;
+    border-radius: 20px;
+    border: 1px solid #444;
+    background: #2a2a2a;
+    color: #ddd;
+    font-size: 0.75rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background 0.2s, border-color 0.2s, transform 0.15s;
+}
+.velha-adversario-btn:hover {
+    background: #3a3a3a;
+    border-color: cadetblue;
+    transform: scale(1.05);
+}
+.velha-adversario-btn.selecionado {
+    background: cadetblue;
+    border-color: cadetblue;
+    color: #fff;
+    font-weight: 800;
+}
+body.light-theme .velha-adversarios-lista { background: #f7f8fa; border-color: #e5e5e5; }
+body.light-theme .velha-adversario-btn { background: #f0f2f5; border-color: #ccd0d5; color: #1c1e21; }
+body.blue-theme  .velha-adversarios-lista { background: #ffffff; border-color: #b3d1ff; }
+body.blue-theme  .velha-adversario-btn { background: #ffffff; border-color: #b3d1ff; color: #0d6efd; }
+body.pink-theme  .velha-adversarios-lista { background: #ffffff; border-color: #ffb3c6; }
+body.pink-theme  .velha-adversario-btn { background: #ffffff; border-color: #ffb3c6; color: #ff477e; }
+body.green-theme .velha-adversarios-lista { background: #ffffff; border-color: #a3e4c4; }
+body.green-theme .velha-adversario-btn { background: #ffffff; border-color: #a3e4c4; color: #2ecc71; }

@@ -1,9 +1,11 @@
 // ============================================================
 // JOGO DA VELHA (ONLINE PvP via Firestore) + CPU local
 // ============================================================
-// Fluxo Online igual ao Damas:
-//   - Jogador escolhe "X" (cria sala e aguarda)
-//   - Outro jogador escolhe "O" (entra na sala que está aguardando)
+// Fluxo Online inspirado no Damas:
+//   1) Jogador A escolhe um adversário na lista de online
+//   2) A escolhe X ou O para si
+//   3) A sala é criada com jogadorAlvoId = UID de B
+//   4) B recebe um convite (alerta) e, ao aceitar, entra como o outro símbolo
 // ============================================================
 
 const JogoVelha = (() => {
@@ -21,7 +23,7 @@ const JogoVelha = (() => {
     let db = null;
     let meuUser = null;
     let unsubSala = null;
-    let unsubEspera = null;
+    let unsubConvites = null;
 
     // Online
     let meuSimbolo = null;
@@ -93,7 +95,15 @@ const JogoVelha = (() => {
                     <button type="button" class="velha-modo" data-modo="cpu">🤖 vs CPU</button>
                 </div>
 
-                <!-- ✅ Escolha de X ou O (igual Damas) -->
+                <!-- ✅ Escolha de adversário (lista de online) -->
+                <div class="velha-adversarios" id="velha-adversarios" style="display:none;">
+                    <div class="velha-adversarios-titulo">Escolha o adversário:</div>
+                    <div class="velha-adversarios-lista" id="velha-adversarios-lista">
+                        <div class="velha-adversarios-vazio">Carregando...</div>
+                    </div>
+                </div>
+
+                <!-- ✅ Escolha de X ou O -->
                 <div class="velha-escolha" id="velha-escolha" style="display:none;">
                     <button type="button" class="velha-btn-esc velha-btn-x" data-simbolo="X">
                         <span class="velha-esc-simbolo">X</span>
@@ -118,7 +128,7 @@ const JogoVelha = (() => {
                     </div>
                 </div>
 
-                <div class="velha-status" id="velha-status">Escolha X ou O para começar</div>
+                <div class="velha-status" id="velha-status">Escolha um adversário</div>
 
                 <div class="velha-tabuleiro" id="velha-tabuleiro" role="grid" aria-label="Tabuleiro">
                     ${Array.from({ length: 9 }, (_, i) =>
@@ -165,7 +175,7 @@ const JogoVelha = (() => {
             placar = { X: 0, O: 0, empates: 0 };
             atualizarPlacar();
             if (modo === 'pvp-online' && salaAtual) {
-                resetarRodadaOnline();
+                zerarPlacarOnline();
             } else {
                 novaRodadaLocal();
             }
@@ -179,21 +189,25 @@ const JogoVelha = (() => {
 
                 overlay.querySelector('#velha-dificuldade').style.display =
                     modo === 'cpu' ? 'flex' : 'none';
-                overlay.querySelector('#velha-escolha').style.display =
-                    modo === 'pvp-online' ? 'flex' : 'none';
+                overlay.querySelector('#velha-adversarios').style.display =
+                    modo === 'pvp-online' ? 'block' : 'none';
+                overlay.querySelector('#velha-escolha').style.display = 'none';
                 overlay.querySelector('#velha-online-info').style.display =
                     modo === 'pvp-online' ? 'block' : 'none';
 
                 sairDaSalaOnline();
                 limparTabuleiro();
                 escolhaFeita = false;
+                placar = { X: 0, O: 0, empates: 0 };
+                atualizarPlacar();
 
                 if (modo === 'cpu') {
                     novaRodadaLocal();
                 } else {
-                    atualizarStatus('Escolha X ou O para começar');
+                    atualizarStatus('Escolha um adversário');
                     overlay.querySelector('#velha-online-info').textContent =
-                        'Escolha X para criar uma sala ou O para entrar em uma sala existente.';
+                        'Escolha um usuário online para desafiá-lo.';
+                    carregarAdversarios();
                 }
             });
         });
@@ -207,18 +221,16 @@ const JogoVelha = (() => {
             });
         });
 
-        // ✅ Escolha de X ou O (Online)
         overlay.querySelectorAll('.velha-btn-esc').forEach(btn => {
             btn.addEventListener('click', () => {
                 const simbolo = btn.dataset.simbolo;
+                if (!adversarioSelecionado) {
+                    atualizarStatus('Escolha primeiro um adversário');
+                    return;
+                }
                 escolhaFeita = true;
                 overlay.querySelector('#velha-escolha').style.display = 'none';
-
-                if (simbolo === 'X') {
-                    criarSalaOnline();
-                } else {
-                    entrarEmSalaDisponivel();
-                }
+                criarSalaDesafio(adversarioSelecionado, simbolo);
             });
         });
 
@@ -227,11 +239,104 @@ const JogoVelha = (() => {
         });
     }
 
+    // ---------- ESTADO AUXILIAR ----------
+    let adversarioSelecionado = null; // { id, name }
+
     // ---------- INTEGRAÇÃO FIREBASE ----------
     function initFirebase(database, usuario) {
         db = database;
         meuUser = usuario;
         meuNome = usuario?.name || 'Jogador';
+        escutarConvites();
+    }
+
+    // Escuta salas em que fui escolhido como adversário
+    function escutarConvites() {
+        if (!db || !meuUser?.id) return;
+        import("https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js").then((fs) => {
+            const { collection, query, where, onSnapshot, deleteDoc } = fs;
+            if (unsubConvites) unsubConvites();
+
+            const q = query(
+                collection(db, "velha_partidas"),
+                where("jogadorAlvoId", "==", meuUser.id),
+                where("status", "==", "aguardando")
+            );
+
+            unsubConvites = onSnapshot(q, (snap) => {
+                snap.docChanges().forEach((change) => {
+                    if (change.type === 'added') {
+                        const sala = { id: change.doc.id, ...change.doc.data() };
+                        // Evita notificar a mesma sala mais de uma vez
+                        if (sala._notificada) return;
+                        const aceitar = confirm(
+                            `${sala.jogadorXNome || sala.jogadorONome} te desafiou para o Jogo da Velha como ${sala.jogadorXNome ? 'X' : 'O'}! Aceitar?`
+                        );
+                        if (aceitar) {
+                            entrarNaSala(sala.id);
+                        } else {
+                            deleteDoc(change.doc.ref).catch(() => {});
+                        }
+                    }
+                });
+            });
+        }).catch(() => {});
+    }
+
+    // ---------- LISTA DE ADVERSÁRIOS ONLINE ----------
+    function carregarAdversarios() {
+        if (!db || !meuUser?.id) return;
+        const lista = overlay.querySelector('#velha-adversarios-lista');
+        lista.innerHTML = '<div class="velha-adversarios-vazio">Carregando...</div>';
+
+        import("https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js").then((fs) => {
+            const { collection, query, onSnapshot } = fs;
+
+            if (window.__unsubVelhaAdv) { try { window.__unsubVelhaAdv(); } catch (_) {} }
+            const q = query(collection(db, "usuarios_online"));
+            window.__unsubVelhaAdv = onSnapshot(q, (snap) => {
+                const agora = Date.now();
+                const TIMEOUT_MS = 35000;
+                const adversarios = [];
+                snap.forEach((d) => {
+                    const u = d.data();
+                    if (!u.name) return;
+                    if (u.ultimaAtividade && (agora - u.ultimaAtividade > TIMEOUT_MS)) return;
+                    if (d.id === meuUser.id) return; // não mostrar a si mesmo
+                    adversarios.push({ id: d.id, ...u });
+                });
+
+                lista.innerHTML = '';
+                if (adversarios.length === 0) {
+                    lista.innerHTML = '<div class="velha-adversarios-vazio">Nenhum outro usuário online.</div>';
+                    return;
+                }
+
+                adversarios.sort((a, b) => (a.name || '').localeCompare(b.name || ''));
+
+                adversarios.forEach((u) => {
+                    const btn = document.createElement('button');
+                    btn.type = 'button';
+                    btn.className = 'velha-adversario-btn';
+                    btn.dataset.uid = u.id;
+                    btn.textContent = (u.name || 'Anônimo').charAt(0).toUpperCase() + (u.name || '').slice(1);
+
+                    if (adversarioSelecionado && adversarioSelecionado.id === u.id) {
+                        btn.classList.add('selecionado');
+                    }
+
+                    btn.addEventListener('click', () => {
+                        adversarioSelecionado = { id: u.id, name: u.name };
+                        lista.querySelectorAll('.velha-adversario-btn').forEach(b => b.classList.remove('selecionado'));
+                        btn.classList.add('selecionado');
+                        overlay.querySelector('#velha-escolha').style.display = 'flex';
+                        atualizarStatus(`Desafiar ${btn.textContent} — escolha X ou O`);
+                    });
+
+                    lista.appendChild(btn);
+                });
+            });
+        }).catch(() => {});
     }
 
     // ---------- ABRIR / FECHAR ----------
@@ -248,15 +353,21 @@ const JogoVelha = (() => {
         sairDaSalaOnline();
         limparTabuleiro();
         escolhaFeita = false;
+        adversarioSelecionado = null;
+        placar = { X: 0, O: 0, empates: 0 };
+        atualizarPlacar();
 
         if (modo === 'pvp-online') {
-            overlay.querySelector('#velha-escolha').style.display = 'flex';
+            overlay.querySelector('#velha-adversarios').style.display = 'block';
+            overlay.querySelector('#velha-escolha').style.display = 'none';
             overlay.querySelector('#velha-online-info').style.display = 'block';
             overlay.querySelector('#velha-online-info').textContent =
-                'Escolha X para criar uma sala ou O para entrar em uma sala existente.';
-            atualizarStatus('Escolha X ou O para começar');
+                'Escolha um usuário online para desafiá-lo.';
+            atualizarStatus('Escolha um adversário');
             jogoAtivo = false;
+            carregarAdversarios();
         } else {
+            overlay.querySelector('#velha-adversarios').style.display = 'none';
             overlay.querySelector('#velha-escolha').style.display = 'none';
             overlay.querySelector('#velha-online-info').style.display = 'none';
             novaRodadaLocal();
@@ -267,222 +378,118 @@ const JogoVelha = (() => {
     function fechar() {
         if (!overlay) return;
         sairDaSalaOnline();
+        if (window.__unsubVelhaAdv) { try { window.__unsubVelhaAdv(); } catch (_) {} window.__unsubVelhaAdv = null; }
         overlay.classList.remove('show');
         document.body.style.overflow = '';
     }
 
-    // ---------- HELPER: resetar escolha visual ----------
-    function voltarParaEscolha(mensagem) {
-        limparTabuleiro();
-        jogoAtivo = false;
-        escolhaFeita = false;
-        overlay.querySelector('#velha-escolha').style.display = 'flex';
-        overlay.querySelector('#velha-online-info').style.display = 'block';
-        overlay.querySelector('#velha-online-info').textContent =
-            mensagem || 'Escolha X para criar uma sala ou O para entrar em uma sala existente.';
-        atualizarStatus(mensagem ? 'Escolha X ou O novamente' : 'Escolha X ou O para começar');
-    }
-
-    // ---------- ONLINE: CRIAR SALA (X) ----------
-    function criarSalaOnline() {
-        if (!db || !meuUser?.id) return;
-        import("https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js").then(async (fs) => {
-            const { collection, query, where, getDocs, doc, onSnapshot, setDoc } = fs;
+    // ---------- CRIAR DESAFIO DIRETO ----------
+    function criarSalaDesafio(alvo, simboloEscolhido) {
+        if (!db || !meuUser?.id || !alvo?.id) return;
+        import("https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js").then((fs) => {
+            const { doc, setDoc, onSnapshot, deleteDoc } = fs;
 
             sairDaSalaOnline();
-            atualizarStatus('Criando sala...');
+            atualizarStatus('Enviando desafio...');
 
-            // ✅ Reaproveita sala própria ainda aguardando
-            try {
-                const q = query(
-                    collection(db, "velha_partidas"),
-                    where("jogadorX", "==", meuUser.id),
-                    where("status", "==", "aguardando")
-                );
-                const snap = await getDocs(q);
-                const agora = Date.now();
-                const LIMITE_MS = 2 * 60 * 1000;
-                const existente = snap.docs
-                    .map(d => ({ id: d.id, ...d.data() }))
-                    .find(s => (agora - (s.criadaEm || 0)) < LIMITE_MS);
-
-                if (existente) {
-                    salaAtual = existente.id;
-                    meuSimbolo = 'X';
-                    oponenteNome = null;
-                    jogoAtivo = false;
-
-                    limparTabuleiro();
-                    atualizarStatus('Aguardando oponente entrar...');
-                    const info = overlay.querySelector('#velha-online-info');
-                    info.style.display = 'block';
-                    info.textContent = 'Você é X — aguardando alguém entrar como O...';
-
-                    unsubSala = onSnapshot(doc(db, "velha_partidas", existente.id), (snap2) => {
-                        // ✅ Sala apagada/encerrada remotamente
-                        if (!snap2.exists()) {
-                            if (salaAtual === existente.id) {
-                                sairDaSalaOnline();
-                                voltarParaEscolha('Sala expirada. Escolha X para criar outra ou O para entrar em uma existente.');
-                            }
-                            return;
-                        }
-                        aplicarEstadoRemoto(snap2.data());
-                    });
-                    return;
-                }
-            } catch (_) {}
-
-            // Cria nova sala
             const salaId = 'sala_' + meuUser.id + '_' + Date.now();
             salaAtual = salaId;
-            meuSimbolo = 'X';
-            oponenteNome = null;
+            meuSimbolo = simboloEscolhido;
+            oponenteNome = alvo.name;
             jogoAtivo = false;
+            placar = { X: 0, O: 0, empates: 0 };
+            atualizarPlacar();
 
             limparTabuleiro();
-            atualizarStatus('Aguardando oponente entrar...');
             const info = overlay.querySelector('#velha-online-info');
             info.style.display = 'block';
-            info.textContent = 'Você é X — aguardando alguém entrar como O...';
+            info.textContent = `Desafio enviado para ${alvo.name}. Aguardando aceite...`;
+            atualizarStatus(`Aguardando ${alvo.name} aceitar...`);
 
-            setDoc(doc(db, "velha_partidas", salaId), {
-                jogadorX: meuUser.id,
-                jogadorXNome: meuUser.name,
-                jogadorO: null,
-                jogadorONome: null,
+            const dadosSala = {
+                jogadorX: simboloEscolhido === 'X' ? meuUser.id : null,
+                jogadorXNome: simboloEscolhido === 'X' ? meuUser.name : null,
+                jogadorO: simboloEscolhido === 'O' ? meuUser.id : null,
+                jogadorONome: simboloEscolhido === 'O' ? meuUser.name : null,
+                jogadorAlvoId: alvo.id,
+                jogadorAlvoNome: alvo.name,
                 tabuleiro: Array(9).fill(null),
                 vez: 'X',
                 status: 'aguardando',
                 vencedor: null,
-                criadaEm: Date.now()
-            }).then(() => {
+                placar: { X: 0, O: 0, empates: 0 },
+                criadaEm: Date.now(),
+                criadaPor: meuUser.id
+            };
+
+            setDoc(doc(db, "velha_partidas", salaId), dadosSala).then(() => {
                 unsubSala = onSnapshot(doc(db, "velha_partidas", salaId), (snap) => {
-                    // ✅ Sala apagada/encerrada remotamente
                     if (!snap.exists()) {
                         if (salaAtual === salaId) {
                             sairDaSalaOnline();
-                            voltarParaEscolha('Sala expirada. Escolha X para criar outra ou O para entrar em uma existente.');
+                            voltarParaAdversarios('Desafio recusado ou expirado.');
                         }
                         return;
                     }
                     aplicarEstadoRemoto(snap.data());
                 });
             });
-        }).catch((err) => console.error('[JogoVelha] erro criar sala:', err));
+        }).catch((err) => console.error('[JogoVelha] erro criar desafio:', err));
     }
 
-    // ---------- ONLINE: ENTRAR EM SALA (O) ----------
-    function entrarEmSalaDisponivel() {
+    // ---------- ACEITAR DESAFIO (entrar na sala) ----------
+    function entrarNaSala(salaId) {
         if (!db || !meuUser?.id) return;
-
         import("https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js").then((fs) => {
-            const { collection, query, where, getDocs, getDoc, doc, setDoc, onSnapshot, deleteDoc } = fs;
+            const { doc, getDoc, setDoc, onSnapshot } = fs;
 
-            sairDaSalaOnline();
-            atualizarStatus('Procurando sala disponível...');
+            getDoc(doc(db, "velha_partidas", salaId)).then((snap) => {
+                if (!snap.exists()) return;
+                const data = snap.data();
 
-            const q = query(
-                collection(db, "velha_partidas"),
-                where("status", "==", "aguardando")
-            );
+                const meuSimboloNaSala = data.jogadorX === meuUser.id ? 'X' : 'O';
+                const outroSimbolo = meuSimboloNaSala === 'X' ? 'O' : 'X';
 
-            getDocs(q).then(async (snap) => {
-                const agora = Date.now();
-                const LIMITE_MS = 2 * 60 * 1000;
+                salaAtual = salaId;
+                meuSimbolo = meuSimboloNaSala;
+                oponenteNome = meuSimboloNaSala === 'X' ? data.jogadorONome : data.jogadorXNome;
+                jogoAtivo = true;
 
-                // ✅ Filtro de salas disponíveis (com limite de tempo)
-                const disponiveis = snap.docs
-                    .map(d => ({ id: d.id, ...d.data() }))
-                    .filter(s =>
-                        s.jogadorX &&
-                        s.jogadorX !== meuUser.id &&
-                        !s.jogadorO &&
-                        s.status === 'aguardando' &&
-                        (agora - (s.criadaEm || 0)) < LIMITE_MS
-                    );
-
-                // ✅ Limpa salas fantasmas (expiradas)
-                snap.docs.forEach(d => {
-                    const s = d.data();
-                    if (
-                        s.status === 'aguardando' &&
-                        (agora - (s.criadaEm || 0)) >= LIMITE_MS
-                    ) {
-                        deleteDoc(doc(db, "velha_partidas", d.id)).catch(() => {});
-                    }
+                if (!overlay) criarOverlay();
+                overlay.classList.add('show');
+                document.body.style.overflow = 'hidden';
+                overlay.querySelectorAll('.velha-modo').forEach(b => {
+                    b.classList.toggle('ativo', b.dataset.modo === 'pvp-online');
                 });
+                overlay.querySelector('#velha-dificuldade').style.display = 'none';
+                overlay.querySelector('#velha-adversarios').style.display = 'none';
+                overlay.querySelector('#velha-escolha').style.display = 'none';
+                const info = overlay.querySelector('#velha-online-info');
+                info.style.display = 'block';
+                info.textContent = `Você é ${meuSimbolo} — oponente: ${oponenteNome}`;
 
-                if (disponiveis.length === 0) {
-                    overlay.querySelector('#velha-online-info').textContent =
-                        'Nenhuma sala disponível. Peça para alguém escolher X primeiro.';
-                    atualizarStatus('Nenhuma sala disponível');
-                    overlay.querySelector('#velha-escolha').style.display = 'flex';
-                    escolhaFeita = false;
-                    return;
-                }
+                limparTabuleiro();
+                atualizarStatus('Aguardando jogada de X...');
 
-                // ✅ Ordena da mais recente para a mais antiga e tenta uma por uma
-                disponiveis.sort((a, b) => (b.criadaEm || 0) - (a.criadaEm || 0));
-
-                for (const sala of disponiveis) {
-                    try {
-                        // ✅ Verifica race condition: sala ainda está aguardando?
-                        const check = await getDoc(doc(db, "velha_partidas", sala.id));
-                        if (!check.exists() || check.data().status !== 'aguardando' || check.data().jogadorO) {
-                            continue; // tenta a próxima
-                        }
-
-                        salaAtual = sala.id;
-                        meuSimbolo = 'O';
-                        oponenteNome = sala.jogadorXNome;
-                        jogoAtivo = true;
-
-                        await setDoc(doc(db, "velha_partidas", sala.id), {
-                            jogadorO: meuUser.id,
-                            jogadorONome: meuUser.name,
-                            status: 'jogando',
-                            vez: 'X'
-                        }, { merge: true });
-
-                        limparTabuleiro();
-                        overlay.querySelector('#velha-online-info').textContent =
-                            `Você é O — oponente: ${oponenteNome}`;
-                        atualizarStatus('Aguardando jogada de X...');
-
-                        unsubSala = onSnapshot(doc(db, "velha_partidas", sala.id), (snap2) => {
-                            // ✅ Sala apagada/encerrada remotamente
-                            if (!snap2.exists()) {
-                                if (salaAtual === sala.id) {
-                                    sairDaSalaOnline();
-                                    voltarParaEscolha('A sala foi encerrada. Escolha X ou O novamente.');
-                                }
-                                return;
-                            }
-                            aplicarEstadoRemoto(snap2.data());
-                        });
-                        return; // entrou com sucesso
-                    } catch (e) {
-                        console.warn('[JogoVelha] erro ao tentar sala', sala.id, e);
-                        // continua tentando a próxima
-                    }
-                }
-
-                // Se chegou aqui, todas as salas falharam
-                overlay.querySelector('#velha-online-info').textContent =
-                    'Nenhuma sala disponível no momento. Tente novamente.';
-                atualizarStatus('Nenhuma sala disponível');
-                overlay.querySelector('#velha-escolha').style.display = 'flex';
-                escolhaFeita = false;
-            }).catch((err) => {
-                console.error('[JogoVelha] erro buscar sala:', err);
-                atualizarStatus('Erro ao procurar sala');
+                unsubSala = onSnapshot(doc(db, "velha_partidas", salaId), (snap2) => {
+                    if (!snap2.exists()) return;
+                    aplicarEstadoRemoto(snap2.data());
+                });
             });
-        }).catch((err) => console.error('[JogoVelha] erro entrar:', err));
+        }).catch((err) => console.error('[JogoVelha] erro entrar na sala:', err));
     }
 
     // ---------- SINCRONIZAÇÃO REMOTA ----------
     function aplicarEstadoRemoto(data) {
+        if (data.placar) {
+            placar = {
+                X: data.placar.X || 0,
+                O: data.placar.O || 0,
+                empates: data.placar.empates || 0
+            };
+            atualizarPlacar();
+        }
+
         tabuleiro = data.tabuleiro || Array(9).fill(null);
         celulas.forEach((cel, i) => {
             const val = tabuleiro[i];
@@ -500,7 +507,7 @@ const JogoVelha = (() => {
         }
 
         if (data.status === 'aguardando') {
-            atualizarStatus('Aguardando oponente entrar...');
+            atualizarStatus('Aguardando oponente aceitar...');
             jogoAtivo = false;
         } else if (data.status === 'jogando') {
             jogoAtivo = true;
@@ -524,14 +531,13 @@ const JogoVelha = (() => {
             jogoAtivo = false;
             if (salaAtual) {
                 sairDaSalaOnline();
-                voltarParaEscolha('A sala foi encerrada. Escolha X ou O novamente.');
+                voltarParaAdversarios('A sala foi encerrada.');
             }
         }
     }
 
     function sairDaSalaOnline() {
         if (unsubSala) { try { unsubSala(); } catch (_) {} unsubSala = null; }
-        if (unsubEspera) { try { unsubEspera(); } catch (_) {} unsubEspera = null; }
         if (salaAtual && db) {
             import("https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js").then((fs) => {
                 const { doc, updateDoc } = fs;
@@ -543,6 +549,19 @@ const JogoVelha = (() => {
         salaAtual = null;
         meuSimbolo = null;
         oponenteNome = null;
+    }
+
+    function voltarParaAdversarios(mensagem) {
+        limparTabuleiro();
+        jogoAtivo = false;
+        escolhaFeita = false;
+        adversarioSelecionado = null;
+        overlay.querySelector('#velha-adversarios').style.display = 'block';
+        overlay.querySelector('#velha-escolha').style.display = 'none';
+        overlay.querySelector('#velha-online-info').style.display = 'block';
+        overlay.querySelector('#velha-online-info').textContent = mensagem || 'Escolha um usuário online para desafiá-lo.';
+        atualizarStatus(mensagem ? 'Escolha um adversário novamente' : 'Escolha um adversário');
+        carregarAdversarios();
     }
 
     // ---------- LÓGICA LOCAL (CPU) ----------
@@ -562,6 +581,20 @@ const JogoVelha = (() => {
                 vez: 'X',
                 status: 'jogando',
                 vencedor: null
+            }).catch(() => {});
+        }).catch(() => {});
+    }
+
+    function zerarPlacarOnline() {
+        if (!db || !salaAtual) return;
+        import("https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js").then((fs) => {
+            const { doc, updateDoc } = fs;
+            updateDoc(doc(db, "velha_partidas", salaAtual), {
+                tabuleiro: Array(9).fill(null),
+                vez: 'X',
+                status: 'jogando',
+                vencedor: null,
+                placar: { X: 0, O: 0, empates: 0 }
             }).catch(() => {});
         }).catch(() => {});
     }
@@ -619,7 +652,8 @@ const JogoVelha = (() => {
                     tabuleiro,
                     vez: vezFinal,
                     status: statusFinal,
-                    vencedor: vencedorFinal
+                    vencedor: vencedorFinal,
+                    placar
                 }).catch(() => {});
             }).catch(() => {});
         }
