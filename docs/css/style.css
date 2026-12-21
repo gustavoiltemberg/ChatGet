@@ -2234,3 +2234,29 @@ body.green-theme .user-context-menu button.danger {
 }
 
 /* ================= FIM DO ARQUIVO ================= */
+
+/* ============================================================
+   BARRA DE BOTÕES DO TOPO — ROLAGEM HORIZONTAL NO MOBILE
+   ============================================================ */
+
+.chat__header-scroll {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    overflow-x: auto;
+    overflow-y: hidden;
+    -webkit-overflow-scrolling: touch; /* rolagem suave no iOS */
+    scrollbar-width: none;             /* esconde a barra no Firefox */
+    padding: 4px 2px;
+    flex-wrap: nowrap;                 /* ✅ nunca quebra linha */
+}
+
+.chat__header-scroll::-webkit-scrollbar {
+    display: none;                     /* esconde a barra no Chrome/Safari */
+}
+
+/* ✅ Garante que os botões não encolham nem sejam cortados */
+.chat__header-scroll > button,
+.chat__header-scroll > div {
+    flex-shrink: 0;
+}
