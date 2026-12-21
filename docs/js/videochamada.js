@@ -1,45 +1,33 @@
 // ============================================================
-// CHAMADA DE VÍDEO P2P EM GRUPO (WebRTC Mesh + Firestore)
+// CHAMADA DE VÍDEO P2P (WebRTC + Firestore signaling)
 // ============================================================
 // Coleção Firestore:
 //   chamadas/{salaId}
-//     criadorId, criadorNome, status, criadaEm
-//     participantes: { [uid]: { nome, entrouEm } }
-//   chamadas/{salaId}/sinais/{parId}
-//     { de, para, type, sdp }
-//   chamadas/{salaId}/candidatos/{parId}
-//     { de, para, candidate }
+//     callerId, callerNome, calleeId, calleeNome
+//     offer, answer, candidates[], status
 // ============================================================
 
 const VideoChamada = (() => {
     let db = null;
     let meuUser = null;
-
-    // Estado da sala
+    let peerConnection = null;
+    let localStream = null;
+    let remoteStream = null;
     let salaAtual = null;
     let unsubSala = null;
     let unsubConvites = null;
-    let unsubSinais = null;
-    let unsubCandidatos = null;
-    let encerrando = false;
+    let alvoAtual = null;
+    let encerrando = false; // ✅ evita re-disparo de convites durante encerramento
 
-    // Streams
-    let localStream = null;
-
-    // Conexões por participante remoto
-    // Map<uid, { pc, stream, videoEl, wrapper, nome, criouOffer }>
-    const peers = new Map();
-
-    // Elementos de UI
     let overlay = null;
-    let palco = null;
+    let videoRemoto = null;
+    let videoLocal = null;
     let statusEl = null;
     let btnAtender = null;
     let btnRecusar = null;
     let btnEncerrar = null;
     let btnMutar = null;
     let btnCamera = null;
-    let toastEl = null;
 
     const ICE_SERVERS = {
         iceServers: [
@@ -52,7 +40,6 @@ const VideoChamada = (() => {
     function init() {
         injetarBotao();
         criarOverlay();
-        window.addEventListener('resize', posicionarVideos);
     }
 
     function injetarBotao() {
@@ -84,7 +71,8 @@ const VideoChamada = (() => {
                     <button type="button" class="video-close" id="video-close" aria-label="Fechar">&times;</button>
                 </div>
 
-                <div class="video-palco" id="video-palco">
+                <div class="video-palco">
+                    <video id="video-remoto" class="video-balao video-remoto" autoplay playsinline></video>
                     <video id="video-local" class="video-balao video-local" autoplay playsinline muted></video>
                 </div>
 
@@ -103,44 +91,30 @@ const VideoChamada = (() => {
                     <button type="button" id="video-camera" style="display:none;">📷 Câmera</button>
                     <button type="button" id="video-encerrar" style="display:none;">📴 Encerrar</button>
                 </div>
-
-                <div class="video-toast" id="video-toast" style="display:none;"></div>
             </div>
         `;
         document.body.appendChild(overlay);
 
-        palco = overlay.querySelector('#video-palco');
+        videoRemoto = overlay.querySelector('#video-remoto');
+        videoLocal = overlay.querySelector('#video-local');
         statusEl = overlay.querySelector('#video-status');
         btnAtender = overlay.querySelector('#video-atender');
         btnRecusar = overlay.querySelector('#video-recusar');
         btnEncerrar = overlay.querySelector('#video-encerrar');
         btnMutar = overlay.querySelector('#video-mutar');
         btnCamera = overlay.querySelector('#video-camera');
-        toastEl = overlay.querySelector('#video-toast');
 
         overlay.querySelector('#video-close').addEventListener('click', fechar);
         overlay.addEventListener('click', (e) => { if (e.target === overlay) fechar(); });
 
         btnAtender.addEventListener('click', atenderChamada);
         btnRecusar.addEventListener('click', recusarChamada);
-        btnEncerrar.addEventListener('click', () => encerrarChamada(false));
+        btnEncerrar.addEventListener('click', encerrarChamada);
         btnMutar.addEventListener('click', toggleMudo);
         btnCamera.addEventListener('click', toggleCamera);
     }
 
-    // ---------- TOAST MOMENTÂNEO ----------
-    let toastTimeout = null;
-    function mostrarToast(msg, duracao = 3500) {
-        if (!toastEl) return;
-        toastEl.textContent = msg;
-        toastEl.style.display = 'block';
-        clearTimeout(toastTimeout);
-        toastTimeout = setTimeout(() => {
-            toastEl.style.display = 'none';
-        }, duracao);
-    }
-
-    // ---------- FIREBASE ----------
+    // ---------- INTEGRAÇÃO FIREBASE ----------
     function initFirebase(database, usuario) {
         db = database;
         meuUser = usuario;
@@ -206,122 +180,43 @@ const VideoChamada = (() => {
         btnRecusar.style.display = 'none';
         btnMutar.style.display = 'none';
         btnCamera.style.display = 'none';
-        const localEl = overlay.querySelector('#video-local');
-        if (localEl) localEl.style.display = 'none';
     }
 
     function fechar() {
         if (!overlay) return;
-        encerrarChamada(false, true);
+        encerrarChamada();
         if (window.__unsubVideoAdv) { try { window.__unsubVideoAdv(); } catch (_) {} window.__unsubVideoAdv = null; }
         overlay.classList.remove('show');
         document.body.style.overflow = '';
     }
 
-    // ---------- POSICIONAR VÍDEOS REMOTOS AO REDOR DO CENTRO ----------
-    function posicionarVideos() {
-        if (!palco) return;
-
-        const wrappers = Array.from(palco.querySelectorAll('.video-wrapper'));
-        const total = wrappers.length;
-        if (total === 0) return;
-
-        const largura = palco.clientWidth;
-        const altura = palco.clientHeight;
-        const cx = largura / 2;
-        const cy = altura / 2;
-
-        // Raio da órbita (distância do centro até o centro de cada vídeo)
-        const raioX = Math.min(largura * 0.38, 170);
-        const raioY = Math.min(altura * 0.38, 130);
-
-        wrappers.forEach((wrapper, i) => {
-            // Distribui em círculo ao redor do centro
-            // Começa no topo (-90°) e gira no sentido horário
-            const angulo = (-Math.PI / 2) + (i * (2 * Math.PI / total));
-            const x = cx + raioX * Math.cos(angulo);
-            const y = cy + raioY * Math.sin(angulo);
-            wrapper.style.left = `${x}px`;
-            wrapper.style.top = `${y}px`;
-        });
-    }
-
-    // ---------- GERENCIAR VÍDEO REMOTO NA TELA ----------
-    function adicionarVideoRemoto(uid, nome, stream) {
-        let peer = peers.get(uid);
-        if (!peer) {
-            // Cria wrapper para posicionar vídeo + label
-            const wrapper = document.createElement('div');
-            wrapper.className = 'video-wrapper';
-            wrapper.dataset.uid = uid;
-
-            const videoEl = document.createElement('video');
-            videoEl.className = 'video-balao video-remoto';
-            videoEl.autoplay = true;
-            videoEl.playsInline = true;
-            wrapper.appendChild(videoEl);
-
-            const label = document.createElement('div');
-            label.className = 'video-label';
-            label.textContent = nome || 'Usuário';
-            wrapper.appendChild(label);
-
-            palco.appendChild(wrapper);
-            peer = { videoEl, wrapper, nome, stream: null };
-            peers.set(uid, peer);
-        }
-        peer.videoEl.srcObject = stream;
-        peer.stream = stream;
-        peer.videoEl.style.display = 'block';
-
-        // Recalcula posições sempre que alguém entra/sai
-        posicionarVideos();
-    }
-
-    function removerVideoRemoto(uid) {
-        const peer = peers.get(uid);
-        if (!peer) return;
-        if (peer.wrapper && peer.wrapper.parentNode) {
-            peer.wrapper.parentNode.removeChild(peer.wrapper);
-        }
-        peers.delete(uid);
-        posicionarVideos();
-    }
-
-    // ---------- WEBRTC: CRIAR PEER CONNECTION ----------
-    function criarPeerConnection(uid, nome, criouOffer) {
-        const pc = new RTCPeerConnection(ICE_SERVERS);
+    // ---------- WEBRTC ----------
+    function criarPeerConnection() {
+        peerConnection = new RTCPeerConnection(ICE_SERVERS);
 
         localStream.getTracks().forEach((track) => {
-            pc.addTrack(track, localStream);
+            peerConnection.addTrack(track, localStream);
         });
 
-        pc.ontrack = (event) => {
-            const stream = event.streams[0];
-            adicionarVideoRemoto(uid, nome, stream);
+        peerConnection.ontrack = (event) => {
+            remoteStream = event.streams[0];
+            videoRemoto.srcObject = remoteStream;
         };
 
-        pc.onicecandidate = (event) => {
+        peerConnection.onicecandidate = (event) => {
             if (event.candidate) {
-                const parId = [meuUser.id, uid].sort().join('_');
                 import("https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js").then((fs) => {
-                    fs.setDoc(fs.doc(db, "chamadas", salaAtual, "candidatos", parId), {
-                        de: meuUser.id,
-                        para: uid,
-                        candidate: event.candidate.toJSON()
-                    }, { merge: true }).catch(() => {});
+                    fs.updateDoc(fs.doc(db, "chamadas", salaAtual), {
+                        candidates: fs.arrayUnion(event.candidate.toJSON())
+                    });
                 });
             }
         };
-
-        const peer = { pc, nome, criouOffer, videoEl: null, wrapper: null, stream: null };
-        peers.set(uid, peer);
-        return peer;
     }
 
-    // ---------- INICIAR CHAMADA (cria a sala) ----------
     async function iniciarChamada(alvo) {
         if (!db || !meuUser?.id) return;
+        alvoAtual = alvo;
         salaAtual = 'chamada_' + meuUser.id + '_' + Date.now();
         overlay.querySelector('#video-adversarios').style.display = 'none';
         statusEl.textContent = `Ligando para ${alvo.name}...`;
@@ -329,253 +224,69 @@ const VideoChamada = (() => {
 
         try {
             localStream = await navigator.mediaDevices.getUserMedia({ video: true, audio: true });
-            const localEl = overlay.querySelector('#video-local');
-            localEl.srcObject = localStream;
-            localEl.style.display = 'block';
+            videoLocal.srcObject = localStream;
+            videoLocal.style.display = 'block';
         } catch (e) {
-            console.error('Erro getUserMedia:', e);
-            statusEl.textContent = 'Erro ao acessar câmera/microfone.';
+            console.error('Erro getUserMedia (iniciar):', e);
+            if (e.name === 'NotAllowedError' || e.name === 'PermissionDeniedError') {
+                statusEl.textContent = 'Permissão negada. Libere câmera/microfone nas configurações do navegador.';
+            } else if (e.name === 'NotFoundError' || e.name === 'DevicesNotFoundError') {
+                statusEl.textContent = 'Nenhuma câmera/microfone encontrado.';
+            } else {
+                statusEl.textContent = 'Erro ao acessar câmera/microfone.';
+            }
             salaAtual = null;
+            alvoAtual = null;
             overlay.querySelector('#video-adversarios').style.display = 'block';
             btnEncerrar.style.display = 'none';
             return;
         }
 
+        criarPeerConnection();
+
+        const offer = await peerConnection.createOffer();
+        await peerConnection.setLocalDescription(offer);
+
         import("https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js").then((fs) => {
             const { doc, setDoc, onSnapshot } = fs;
             setDoc(doc(db, "chamadas", salaAtual), {
-                criadorId: meuUser.id,
-                criadorNome: meuUser.name,
+                callerId: meuUser.id,
+                callerNome: meuUser.name,
                 calleeId: alvo.id,
                 calleeNome: alvo.name,
+                offer: { type: offer.type, sdp: offer.sdp },
+                answer: null,
+                candidates: [],
                 status: 'chamando',
-                criadaEm: Date.now(),
-                participantes: {
-                    [meuUser.id]: { nome: meuUser.name, entrouEm: Date.now() }
-                }
+                criadaEm: Date.now()
             });
 
             unsubSala = onSnapshot(doc(db, "chamadas", salaAtual), (snap) => {
                 if (!snap.exists()) return;
                 const data = snap.data();
 
-                if (data.status === 'ativa') {
-                    statusEl.textContent = 'Chamada ativa';
-                    btnEncerrar.style.display = 'inline-block';
-                    btnMutar.style.display = 'inline-block';
-                    btnCamera.style.display = 'inline-block';
-                    iniciarSignalingParaParticipantes(data.participantes || {});
+                if (data.answer && !peerConnection.currentRemoteDescription) {
+                    peerConnection.setRemoteDescription(new RTCSessionDescription(data.answer));
                 }
 
-                if (data.status === 'recusada') {
-                    mostrarToast(`${alvo.name} recusou a chamada`);
-                    encerrarChamada(true);
-                }
-
-                if (data.status === 'encerrada') {
-                    const quem = data.encerradaPorNome || 'O outro usuário';
-                    mostrarToast(`${quem} encerrou a chamada`);
-                    encerrarChamada(true);
-                }
-            });
-        });
-    }
-
-    // ---------- ATENDER CHAMADA (entra na sala) ----------
-    async function atenderChamada() {
-        if (!salaAtual) return;
-
-        try {
-            localStream = await navigator.mediaDevices.getUserMedia({ video: true, audio: true });
-            const localEl = overlay.querySelector('#video-local');
-            localEl.srcObject = localStream;
-            localEl.style.display = 'block';
-        } catch (e) {
-            console.error('Erro getUserMedia:', e);
-            statusEl.textContent = 'Erro ao acessar câmera/microfone.';
-            salaAtual = null;
-            btnAtender.style.display = 'none';
-            btnRecusar.style.display = 'none';
-            overlay.querySelector('#video-adversarios').style.display = 'block';
-            return;
-        }
-
-        import("https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js").then((fs) => {
-            const { doc, getDoc, updateDoc, onSnapshot, setDoc } = fs;
-
-            getDoc(doc(db, "chamadas", salaAtual)).then(async (snap) => {
-                if (!snap.exists()) return;
-                const data = snap.data();
-
-                await setDoc(doc(db, "chamadas", salaAtual), {
-                    status: 'ativa',
-                    participantes: {
-                        ...(data.participantes || {}),
-                        [meuUser.id]: { nome: meuUser.name, entrouEm: Date.now() }
-                    }
-                }, { merge: true });
-
-                unsubSala = onSnapshot(doc(db, "chamadas", salaAtual), (snap2) => {
-                    if (!snap2.exists()) return;
-                    const d = snap2.data();
-
-                    if (d.status === 'encerrada') {
-                        const quem = d.encerradaPorNome || 'O outro usuário';
-                        mostrarToast(`${quem} encerrou a chamada`);
-                        encerrarChamada(true);
-                        return;
-                    }
-
-                    iniciarSignalingParaParticipantes(d.participantes || {});
-                });
-
-                btnAtender.style.display = 'none';
-                btnRecusar.style.display = 'none';
-                btnEncerrar.style.display = 'inline-block';
-                btnMutar.style.display = 'inline-block';
-                btnCamera.style.display = 'inline-block';
-                statusEl.textContent = 'Chamada ativa';
-            });
-        });
-    }
-
-    // ---------- SIGNALING: CONECTAR A TODOS OS PARTICIPANTES ----------
-    let signalingIniciado = false;
-    function iniciarSignalingParaParticipantes(participantes) {
-        if (!signalingIniciado) {
-            signalingIniciado = true;
-            escutarSinais();
-            escutarCandidatos();
-        }
-
-        Object.keys(participantes).forEach((uid) => {
-            if (uid === meuUser.id) return;
-            if (peers.has(uid)) return;
-
-            const nome = participantes[uid]?.nome || 'Usuário';
-            const criouOffer = meuUser.id < uid;
-            const peer = criarPeerConnection(uid, nome, criouOffer);
-            peer.nome = nome;
-
-            if (criouOffer) {
-                criarOfferPara(uid);
-            }
-        });
-
-        peers.forEach((peer, uid) => {
-            if (!participantes[uid]) {
-                fecharPeer(uid);
-            }
-        });
-    }
-
-    async function criarOfferPara(uid) {
-        const peer = peers.get(uid);
-        if (!peer) return;
-        try {
-            const offer = await peer.pc.createOffer();
-            await peer.pc.setLocalDescription(offer);
-            const parId = [meuUser.id, uid].sort().join('_');
-            import("https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js").then((fs) => {
-                fs.setDoc(fs.doc(db, "chamadas", salaAtual, "sinais", parId), {
-                    de: meuUser.id,
-                    para: uid,
-                    type: 'offer',
-                    sdp: offer.sdp
-                });
-            });
-        } catch (e) {
-            console.error('Erro ao criar offer:', e);
-        }
-    }
-
-    function escutarSinais() {
-        if (unsubSinais) unsubSinais();
-        import("https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js").then((fs) => {
-            const { collection, onSnapshot } = fs;
-            unsubSinais = onSnapshot(collection(db, "chamadas", salaAtual, "sinais"), (snap) => {
-                snap.docChanges().forEach(async (change) => {
-                    if (change.type !== 'added' && change.type !== 'modified') return;
-                    const data = change.doc.data();
-                    if (data.para !== meuUser.id) return;
-                    if (data.de === meuUser.id) return;
-
-                    const uid = data.de;
-                    const participantes = await obterParticipantes();
-                    const nome = participantes[uid]?.nome || 'Usuário';
-
-                    let peer = peers.get(uid);
-                    if (!peer) {
-                        peer = criarPeerConnection(uid, nome, false);
-                    }
-
-                    if (data.type === 'offer') {
-                        await peer.pc.setRemoteDescription(new RTCSessionDescription({ type: 'offer', sdp: data.sdp }));
-                        const answer = await peer.pc.createAnswer();
-                        await peer.pc.setLocalDescription(answer);
-                        const parId = [meuUser.id, uid].sort().join('_');
-                        import("https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js").then((fs2) => {
-                            fs2.setDoc(fs2.doc(db, "chamadas", salaAtual, "sinais", parId), {
-                                de: meuUser.id,
-                                para: uid,
-                                type: 'answer',
-                                sdp: answer.sdp
-                            });
-                        });
-                    } else if (data.type === 'answer') {
-                        if (!peer.pc.currentRemoteDescription) {
-                            await peer.pc.setRemoteDescription(new RTCSessionDescription({ type: 'answer', sdp: data.sdp }));
+                if (data.candidates && data.candidates.length) {
+                    data.candidates.forEach((c) => {
+                        if (c && !c._added) {
+                            peerConnection.addIceCandidate(new RTCIceCandidate(c));
+                            c._added = true;
                         }
-                    }
-                });
+                    });
+                }
+
+                if (data.status === 'recusada' || data.status === 'encerrada') {
+                    statusEl.textContent = 'Chamada encerrada';
+                    encerrarChamada(true); // ✅ true = não propagar de novo
+                }
             });
         });
     }
 
-    function escutarCandidatos() {
-        if (unsubCandidatos) unsubCandidatos();
-        import("https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js").then((fs) => {
-            const { collection, onSnapshot } = fs;
-            unsubCandidatos = onSnapshot(collection(db, "chamadas", salaAtual, "candidatos"), (snap) => {
-                snap.docChanges().forEach(async (change) => {
-                    if (change.type !== 'added' && change.type !== 'modified') return;
-                    const data = change.doc.data();
-                    if (data.para !== meuUser.id) return;
-                    if (data.de === meuUser.id) return;
-
-                    const uid = data.de;
-                    const peer = peers.get(uid);
-                    if (!peer) return;
-                    try {
-                        await peer.pc.addIceCandidate(new RTCIceCandidate(data.candidate));
-                    } catch (e) {
-                        console.warn('Erro ao adicionar candidato:', e);
-                    }
-                });
-            });
-        });
-    }
-
-    async function obterParticipantes() {
-        return new Promise((resolve) => {
-            import("https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js").then((fs) => {
-                fs.getDoc(fs.doc(db, "chamadas", salaAtual)).then((snap) => {
-                    if (snap.exists()) resolve(snap.data().participantes || {});
-                    else resolve({});
-                });
-            });
-        });
-    }
-
-    function fecharPeer(uid) {
-        const peer = peers.get(uid);
-        if (!peer) return;
-        try { peer.pc.close(); } catch (_) {}
-        removerVideoRemoto(uid);
-        peers.delete(uid);
-    }
-
-    // ---------- RECEBER CONVITE ----------
+    // ---------- RECEBER CHAMADA (com filtro de tempo) ----------
     function escutarConvites() {
         if (!db || !meuUser?.id) return;
         import("https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js").then((fs) => {
@@ -594,17 +305,23 @@ const VideoChamada = (() => {
 
                 snap.docChanges().forEach((change) => {
                     if (change.type === 'added') {
+                        // ✅ Ignora se já estiver em chamada ou encerrando
                         if (salaAtual || encerrando) return;
 
                         const chamada = { id: change.doc.id, ...change.doc.data() };
+
+                        // ✅ Ignora chamadas antigas
                         if (chamada.criadaEm && (agora - chamada.criadaEm) > LIMITE_MS) {
                             deleteDoc(change.doc.ref).catch(() => {});
                             return;
                         }
 
-                        if (!overlay.classList.contains('show')) abrir();
+                        if (!overlay.classList.contains('show')) {
+                            abrir();
+                        }
+                        alvoAtual = { id: chamada.callerId, name: chamada.callerNome };
                         salaAtual = chamada.id;
-                        statusEl.textContent = `${chamada.criadorNome} está ligando...`;
+                        statusEl.textContent = `${chamada.callerNome} está ligando...`;
                         btnAtender.style.display = 'inline-block';
                         btnRecusar.style.display = 'inline-block';
                         btnEncerrar.style.display = 'none';
@@ -616,60 +333,118 @@ const VideoChamada = (() => {
         });
     }
 
+    // ---------- ATENDER CHAMADA ----------
+    async function atenderChamada() {
+        if (!salaAtual) return;
+
+        try {
+            localStream = await navigator.mediaDevices.getUserMedia({ video: true, audio: true });
+            videoLocal.srcObject = localStream;
+            videoLocal.style.display = 'block';
+        } catch (e) {
+            console.error('Erro getUserMedia (atender):', e);
+            if (e.name === 'NotAllowedError' || e.name === 'PermissionDeniedError') {
+                statusEl.textContent = 'Permissão negada. Libere câmera/microfone nas configurações do navegador.';
+            } else if (e.name === 'NotFoundError' || e.name === 'DevicesNotFoundError') {
+                statusEl.textContent = 'Nenhuma câmera/microfone encontrado.';
+            } else {
+                statusEl.textContent = 'Erro ao acessar câmera/microfone.';
+            }
+            salaAtual = null;
+            alvoAtual = null;
+            btnAtender.style.display = 'none';
+            btnRecusar.style.display = 'none';
+            overlay.querySelector('#video-adversarios').style.display = 'block';
+            return;
+        }
+
+        criarPeerConnection();
+
+        import("https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js").then((fs) => {
+            const { doc, getDoc, updateDoc, onSnapshot } = fs;
+            getDoc(doc(db, "chamadas", salaAtual)).then(async (snap) => {
+                if (!snap.exists()) return;
+                const data = snap.data();
+                await peerConnection.setRemoteDescription(new RTCSessionDescription(data.offer));
+                const answer = await peerConnection.createAnswer();
+                await peerConnection.setLocalDescription(answer);
+
+                updateDoc(doc(db, "chamadas", salaAtual), {
+                    answer: { type: answer.type, sdp: answer.sdp },
+                    status: 'ativa'
+                });
+
+                unsubSala = onSnapshot(doc(db, "chamadas", salaAtual), (snap2) => {
+                    const d = snap2.data();
+                    if (d.candidates) {
+                        d.candidates.forEach((c) => {
+                            if (c && !c._added) {
+                                peerConnection.addIceCandidate(new RTCIceCandidate(c));
+                                c._added = true;
+                            }
+                        });
+                    }
+                    if (d.status === 'encerrada' || d.status === 'recusada') {
+                        encerrarChamada(true); // ✅ não propaga de novo
+                    }
+                });
+
+                btnAtender.style.display = 'none';
+                btnRecusar.style.display = 'none';
+                btnEncerrar.style.display = 'inline-block';
+                btnMutar.style.display = 'inline-block';
+                btnCamera.style.display = 'inline-block';
+                statusEl.textContent = 'Chamada ativa';
+            });
+        });
+    }
+
     function recusarChamada() {
         if (!salaAtual) return;
         import("https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js").then((fs) => {
-            fs.updateDoc(fs.doc(db, "chamadas", salaAtual), {
-                status: 'recusada',
-                encerradaPor: meuUser.id,
-                encerradaPorNome: meuUser.name
-            }).catch(() => {});
+            fs.updateDoc(fs.doc(db, "chamadas", salaAtual), { status: 'recusada' }).catch(() => {});
         });
         encerrarChamada(true);
     }
 
     // ---------- ENCERRAR CHAMADA ----------
-    function encerrarChamada(remoto = false, fecharOverlay = false) {
-        if (encerrando) return;
+    function encerrarChamada(remoto = false) {
+        if (encerrando) return; // evita reentrância
         encerrando = true;
 
-        peers.forEach((_, uid) => fecharPeer(uid));
-
+        if (peerConnection) {
+            peerConnection.close();
+            peerConnection = null;
+        }
         if (localStream) {
             localStream.getTracks().forEach((t) => t.stop());
             localStream = null;
         }
-        const localEl = overlay?.querySelector('#video-local');
-        if (localEl) { localEl.srcObject = null; localEl.style.display = 'none'; }
+        if (videoLocal) videoLocal.srcObject = null;
+        if (videoRemoto) videoRemoto.srcObject = null;
+        if (unsubSala) { try { unsubSala(); } catch (_) {} unsubSala = null; }
 
-        if (unsubSinais) { try { unsubSinais(); } catch (_) {} unsubSinais = null; }
-        if (unsubCandidatos) { try { unsubCandidatos(); } catch (_) {} unsubCandidatos = null; }
-
+        // ✅ Propaga encerramento apenas se não foi remoto
         if (!remoto && salaAtual && db) {
             import("https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js").then((fs) => {
-                fs.updateDoc(fs.doc(db, "chamadas", salaAtual), {
-                    status: 'encerrada',
-                    encerradaPor: meuUser.id,
-                    encerradaPorNome: meuUser.name
-                }).catch(() => {});
+                fs.updateDoc(fs.doc(db, "chamadas", salaAtual), { status: 'encerrada' }).catch(() => {});
             });
         }
 
+        // ✅ Apaga o documento para não re-disparar
         if (salaAtual && db) {
             const salaParaApagar = salaAtual;
             import("https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js").then((fs) => {
                 setTimeout(() => {
                     fs.deleteDoc(fs.doc(db, "chamadas", salaParaApagar)).catch(() => {});
-                }, 1000);
+                }, 500);
             });
         }
 
-        if (unsubSala) { try { unsubSala(); } catch (_) {} unsubSala = null; }
-
         salaAtual = null;
-        signalingIniciado = false;
+        alvoAtual = null;
 
-        if (overlay && !fecharOverlay) {
+        if (overlay) {
             overlay.querySelector('#video-adversarios').style.display = 'block';
             btnAtender.style.display = 'none';
             btnRecusar.style.display = 'none';
@@ -682,6 +457,7 @@ const VideoChamada = (() => {
             }
         }
 
+        // ✅ Libera flag após um tempo
         setTimeout(() => { encerrando = false; }, 1000);
     }
 
