@@ -1,6 +1,7 @@
 // ============================================================
 // CHAMADA DE VÍDEO P2P (WebRTC + Firestore signaling)
 // + MODO PICTURE-IN-PICTURE (estilo Google Meet)
+// + PiP ARRASTÁVEL (mouse + toque)
 // ============================================================
 // Coleção Firestore:
 //   chamadas/{salaId}
@@ -157,7 +158,7 @@ const VideoChamada = (() => {
         pipBox.className = 'video-pip';
         pipBox.setAttribute('role', 'button');
         pipBox.setAttribute('aria-label', 'Voltar para a chamada de vídeo');
-        pipBox.title = 'Clique para voltar à chamada';
+        pipBox.title = 'Clique para voltar à chamada • Arraste para mover';
         pipBox.innerHTML = `
             <div class="video-pip-videos">
                 <video class="video-pip-remoto" id="video-pip-remoto" autoplay playsinline></video>
@@ -176,9 +177,20 @@ const VideoChamada = (() => {
         pipStatus = pipBox.querySelector('#video-pip-status');
         pipBadge = pipBox.querySelector('#video-pip-badge');
 
-        // Clique no PiP volta ao modal normal (exceto no botão de encerrar)
+        // ✅ Restaura posição salva (se houver)
+        restaurarPosicaoPip();
+
+        // ✅ Configura arrastar/soltar
+        configurarDragPip();
+
+        // Clique no PiP volta ao modal normal (exceto no botão de encerrar e se arrastou)
         pipBox.addEventListener('click', (e) => {
             if (e.target.closest('.video-pip-encerrar')) return;
+            if (pipBox.dataset.arrastou === '1') {
+                // Foi um arrasto, não um clique — não faz nada
+                pipBox.dataset.arrastou = '0';
+                return;
+            }
             sairModoPip();
         });
 
@@ -187,6 +199,167 @@ const VideoChamada = (() => {
             e.stopPropagation();
             encerrarChamada();
         });
+    }
+
+    // ---------- ARRASTAR / SOLTAR O PiP ----------
+    function configurarDragPip() {
+        let arrastando = false;
+        let moveu = false;
+        let startX = 0, startY = 0;
+        let origLeft = 0, origTop = 0;
+        let pointerId = null;
+
+        const getRect = () => pipBox.getBoundingClientRect();
+
+        const iniciarDrag = (clientX, clientY, id) => {
+            // Não arrasta se clicou no botão de encerrar
+            if (document.elementFromPoint(clientX, clientY)?.closest('.video-pip-encerrar')) return;
+
+            arrastando = true;
+            moveu = false;
+            pointerId = id;
+            startX = clientX;
+            startY = clientY;
+
+            const rect = getRect();
+            origLeft = rect.left;
+            origTop = rect.top;
+
+            // Converte para posicionamento absoluto via left/top (antes era right/bottom)
+            pipBox.style.left = rect.left + 'px';
+            pipBox.style.top = rect.top + 'px';
+            pipBox.style.right = 'auto';
+            pipBox.style.bottom = 'auto';
+            pipBox.classList.add('dragging');
+            pipBox.style.cursor = 'grabbing';
+        };
+
+        const moverDrag = (clientX, clientY) => {
+            if (!arrastando) return;
+
+            const dx = clientX - startX;
+            const dy = clientY - startY;
+
+            // Só considera "arrasto" se moveu mais de 5px (evita clique acidental)
+            if (!moveu && Math.hypot(dx, dy) > 5) {
+                moveu = true;
+                pipBox.dataset.arrastou = '1';
+            }
+            if (!moveu) return;
+
+            const rect = pipBox.getBoundingClientRect();
+            const w = rect.width;
+            const h = rect.height;
+
+            // Limita dentro da viewport
+            let novoLeft = origLeft + dx;
+            let novoTop = origTop + dy;
+            novoLeft = Math.max(8, Math.min(novoLeft, window.innerWidth - w - 8));
+            novoTop = Math.max(8, Math.min(novoTop, window.innerHeight - h - 8));
+
+            pipBox.style.left = novoLeft + 'px';
+            pipBox.style.top = novoTop + 'px';
+        };
+
+        const finalizarDrag = () => {
+            if (!arrastando) return;
+            arrastando = false;
+            pipBox.classList.remove('dragging');
+            pipBox.style.cursor = '';
+            pointerId = null;
+            if (moveu) {
+                salvarPosicaoPip();
+                // Reseta a flag depois de um tick para o clique não ser disparado
+                setTimeout(() => { pipBox.dataset.arrastou = '0'; }, 0);
+            }
+        };
+
+        // ---- Pointer Events (mouse + toque unificados) ----
+        pipBox.addEventListener('pointerdown', (e) => {
+            // Ignora clique com botão direito
+            if (e.button !== undefined && e.button !== 0) return;
+            iniciarDrag(e.clientX, e.clientY, e.pointerId);
+            try { pipBox.setPointerCapture(e.pointerId); } catch (_) {}
+        });
+
+        pipBox.addEventListener('pointermove', (e) => {
+            if (!arrastando || e.pointerId !== pointerId) return;
+            moverDrag(e.clientX, e.clientY);
+        });
+
+        pipBox.addEventListener('pointerup', (e) => {
+            if (e.pointerId !== pointerId) return;
+            finalizarDrag();
+        });
+
+        pipBox.addEventListener('pointercancel', (e) => {
+            if (e.pointerId !== pointerId) return;
+            finalizarDrag();
+        });
+
+        // Fallback: se o navegador não suportar pointer events, usa touch/mouse
+        if (!window.PointerEvent) {
+            pipBox.addEventListener('mousedown', (e) => iniciarDrag(e.clientX, e.clientY, 'mouse'));
+            document.addEventListener('mousemove', (e) => moverDrag(e.clientX, e.clientY));
+            document.addEventListener('mouseup', finalizarDrag);
+
+            pipBox.addEventListener('touchstart', (e) => {
+                const t = e.touches[0];
+                iniciarDrag(t.clientX, t.clientY, 'touch');
+            }, { passive: true });
+            document.addEventListener('touchmove', (e) => {
+                const t = e.touches[0];
+                moverDrag(t.clientX, t.clientY);
+            }, { passive: true });
+            document.addEventListener('touchend', finalizarDrag);
+        }
+
+        // ✅ Mantém a bolha dentro da tela ao redimensionar
+        window.addEventListener('resize', () => {
+            if (!pipBox.classList.contains('show')) return;
+            const rect = pipBox.getBoundingClientRect();
+            if (rect.right > window.innerWidth) {
+                pipBox.style.left = (window.innerWidth - rect.width - 8) + 'px';
+            }
+            if (rect.bottom > window.innerHeight) {
+                pipBox.style.top = (window.innerHeight - rect.height - 8) + 'px';
+            }
+        });
+    }
+
+    function salvarPosicaoPip() {
+        try {
+            const rect = pipBox.getBoundingClientRect();
+            localStorage.setItem('pip-posicao', JSON.stringify({
+                left: rect.left,
+                top: rect.top
+            }));
+        } catch (_) {}
+    }
+
+    function restaurarPosicaoPip() {
+        try {
+            const salvo = localStorage.getItem('pip-posicao');
+            if (!salvo) return;
+            const { left, top } = JSON.parse(salvo);
+            if (typeof left !== 'number' || typeof top !== 'number') return;
+
+            // Aplica depois de um frame para garantir que o PiP já tem dimensões
+            requestAnimationFrame(() => {
+                const rect = pipBox.getBoundingClientRect();
+                const w = rect.width || 220;
+                const h = rect.height || 150;
+
+                // Limita dentro da viewport (caso a tela tenha mudado de tamanho)
+                const safeLeft = Math.max(8, Math.min(left, window.innerWidth - w - 8));
+                const safeTop = Math.max(8, Math.min(top, window.innerHeight - h - 8));
+
+                pipBox.style.left = safeLeft + 'px';
+                pipBox.style.top = safeTop + 'px';
+                pipBox.style.right = 'auto';
+                pipBox.style.bottom = 'auto';
+            });
+        } catch (_) {}
     }
 
     // ---------- INTEGRAÇÃO FIREBASE ----------

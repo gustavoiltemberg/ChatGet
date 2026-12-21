@@ -458,3 +458,39 @@ body.green-theme .video-adversario-btn { background: #fff; color: #2ecc71; borde
         right: 6px;
     }
 }
+
+/* ============================================================
+   PiP ARRASTÁVEL
+   ============================================================ */
+
+.video-pip {
+    /* ✅ Permite arrastar com toque sem rolar a página */
+    touch-action: none;
+    /* Evita seleção de texto ao arrastar */
+    -webkit-user-select: none;
+    user-select: none;
+}
+
+.video-pip.dragging {
+    /* ✅ Feedback visual durante o arrasto */
+    cursor: grabbing;
+    transition: none; /* sem transição durante o arrasto (mais responsivo) */
+    box-shadow: 0 18px 48px rgba(0, 0, 0, 0.8);
+    border-color: rgba(255, 255, 255, 0.5);
+    transform: scale(1.03);
+}
+
+.video-pip.dragging .video-pip-overlay {
+    opacity: 0.9;
+}
+
+/* Evita que o botão de encerrar seja "arrastado" por engano */
+.video-pip-encerrar {
+    cursor: pointer;
+}
+
+@media (max-width: 600px) {
+    .video-pip {
+        touch-action: none;
+    }
+}
