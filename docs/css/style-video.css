@@ -263,10 +263,10 @@ body.green-theme .video-adversario-btn { background: #fff; color: #2ecc71; borde
     gap: 6px;
 }
 
-/* ✅ Botão minimizar com SVG (funciona em qualquer celular) */
+/* ✅ Botão minimizar — mesmas cores do .video-close */
 .video-minimize {
-    background: rgba(255, 255, 255, 0.12);
-    color: #fff;
+    background: transparent;
+    color: #aaa;
     border: none;
     border-radius: 10px;
     width: 34px;
@@ -276,7 +276,7 @@ body.green-theme .video-adversario-btn { background: #fff; color: #2ecc71; borde
     align-items: center;
     justify-content: center;
     padding: 0;
-    transition: background 0.2s ease, transform 0.15s ease;
+    transition: color 0.2s ease, transform 0.15s ease;
     -webkit-tap-highlight-color: transparent;
 }
 
@@ -288,7 +288,7 @@ body.green-theme .video-adversario-btn { background: #fff; color: #2ecc71; borde
 }
 
 .video-minimize:hover {
-    background: rgba(255, 255, 255, 0.25);
+    color: #fff;
     transform: scale(1.06);
 }
 
