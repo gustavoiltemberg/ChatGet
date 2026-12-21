@@ -27,7 +27,7 @@ const VideoChamada = (() => {
     let localStream = null;
 
     // Conexões por participante remoto
-    // Map<uid, { pc, stream, videoEl, nome, criouOffer }>
+    // Map<uid, { pc, stream, videoEl, wrapper, nome, criouOffer }>
     const peers = new Map();
 
     // Elementos de UI
@@ -52,6 +52,7 @@ const VideoChamada = (() => {
     function init() {
         injetarBotao();
         criarOverlay();
+        window.addEventListener('resize', posicionarVideos);
     }
 
     function injetarBotao() {
@@ -211,48 +212,80 @@ const VideoChamada = (() => {
 
     function fechar() {
         if (!overlay) return;
-        encerrarChamada(false, true); // sair da sala e fechar overlay
+        encerrarChamada(false, true);
         if (window.__unsubVideoAdv) { try { window.__unsubVideoAdv(); } catch (_) {} window.__unsubVideoAdv = null; }
         overlay.classList.remove('show');
         document.body.style.overflow = '';
+    }
+
+    // ---------- POSICIONAR VÍDEOS REMOTOS AO REDOR DO CENTRO ----------
+    function posicionarVideos() {
+        if (!palco) return;
+
+        const wrappers = Array.from(palco.querySelectorAll('.video-wrapper'));
+        const total = wrappers.length;
+        if (total === 0) return;
+
+        const largura = palco.clientWidth;
+        const altura = palco.clientHeight;
+        const cx = largura / 2;
+        const cy = altura / 2;
+
+        // Raio da órbita (distância do centro até o centro de cada vídeo)
+        const raioX = Math.min(largura * 0.38, 170);
+        const raioY = Math.min(altura * 0.38, 130);
+
+        wrappers.forEach((wrapper, i) => {
+            // Distribui em círculo ao redor do centro
+            // Começa no topo (-90°) e gira no sentido horário
+            const angulo = (-Math.PI / 2) + (i * (2 * Math.PI / total));
+            const x = cx + raioX * Math.cos(angulo);
+            const y = cy + raioY * Math.sin(angulo);
+            wrapper.style.left = `${x}px`;
+            wrapper.style.top = `${y}px`;
+        });
     }
 
     // ---------- GERENCIAR VÍDEO REMOTO NA TELA ----------
     function adicionarVideoRemoto(uid, nome, stream) {
         let peer = peers.get(uid);
         if (!peer) {
-            // Cria elemento de vídeo
+            // Cria wrapper para posicionar vídeo + label
+            const wrapper = document.createElement('div');
+            wrapper.className = 'video-wrapper';
+            wrapper.dataset.uid = uid;
+
             const videoEl = document.createElement('video');
             videoEl.className = 'video-balao video-remoto';
             videoEl.autoplay = true;
             videoEl.playsInline = true;
-            videoEl.dataset.uid = uid;
-            palco.appendChild(videoEl);
-            peer = { videoEl, nome, stream: null };
+            wrapper.appendChild(videoEl);
+
+            const label = document.createElement('div');
+            label.className = 'video-label';
+            label.textContent = nome || 'Usuário';
+            wrapper.appendChild(label);
+
+            palco.appendChild(wrapper);
+            peer = { videoEl, wrapper, nome, stream: null };
             peers.set(uid, peer);
         }
         peer.videoEl.srcObject = stream;
         peer.stream = stream;
         peer.videoEl.style.display = 'block';
 
-        // Adiciona label com nome
-        if (!peer.videoEl.dataset.labelAdded) {
-            const label = document.createElement('div');
-            label.className = 'video-label';
-            label.textContent = nome || 'Usuário';
-            peer.videoEl.parentNode.appendChild(label);
-            // Posiciona label sobre o vídeo via CSS (relative no palco)
-            peer.videoEl.dataset.labelAdded = '1';
-        }
+        // Recalcula posições sempre que alguém entra/sai
+        posicionarVideos();
     }
 
     function removerVideoRemoto(uid) {
         const peer = peers.get(uid);
         if (!peer) return;
-        if (peer.videoEl && peer.videoEl.parentNode) {
-            peer.videoEl.parentNode.removeChild(peer.videoEl);
+        if (peer.wrapper && peer.wrapper.parentNode) {
+            peer.wrapper.parentNode.removeChild(peer.wrapper);
         }
         peers.delete(uid);
+        posicionarVideos();
     }
 
     // ---------- WEBRTC: CRIAR PEER CONNECTION ----------
@@ -281,7 +314,7 @@ const VideoChamada = (() => {
             }
         };
 
-        const peer = { pc, nome, criouOffer, videoEl: null, stream: null };
+        const peer = { pc, nome, criouOffer, videoEl: null, wrapper: null, stream: null };
         peers.set(uid, peer);
         return peer;
     }
@@ -322,7 +355,6 @@ const VideoChamada = (() => {
                 }
             });
 
-            // Escuta a sala para saber quando o outro atender
             unsubSala = onSnapshot(doc(db, "chamadas", salaAtual), (snap) => {
                 if (!snap.exists()) return;
                 const data = snap.data();
@@ -332,7 +364,6 @@ const VideoChamada = (() => {
                     btnEncerrar.style.display = 'inline-block';
                     btnMutar.style.display = 'inline-block';
                     btnCamera.style.display = 'inline-block';
-                    // Inicia signaling para todos os participantes (menos eu)
                     iniciarSignalingParaParticipantes(data.participantes || {});
                 }
 
@@ -376,7 +407,6 @@ const VideoChamada = (() => {
                 if (!snap.exists()) return;
                 const data = snap.data();
 
-                // Adiciona-me como participante e marca ativa
                 await setDoc(doc(db, "chamadas", salaAtual), {
                     status: 'ativa',
                     participantes: {
@@ -385,7 +415,6 @@ const VideoChamada = (() => {
                     }
                 }, { merge: true });
 
-                // Escuta a sala
                 unsubSala = onSnapshot(doc(db, "chamadas", salaAtual), (snap2) => {
                     if (!snap2.exists()) return;
                     const d = snap2.data();
@@ -397,7 +426,6 @@ const VideoChamada = (() => {
                         return;
                     }
 
-                    // Atualiza participantes e inicia signaling para novos
                     iniciarSignalingParaParticipantes(d.participantes || {});
                 });
 
@@ -420,13 +448,11 @@ const VideoChamada = (() => {
             escutarCandidatos();
         }
 
-        // Para cada participante (menos eu), se ainda não tenho peer, crio offer
         Object.keys(participantes).forEach((uid) => {
             if (uid === meuUser.id) return;
             if (peers.has(uid)) return;
 
             const nome = participantes[uid]?.nome || 'Usuário';
-            // Regra de quem cria offer: o que tem ID "menor" (ordem lexicográfica)
             const criouOffer = meuUser.id < uid;
             const peer = criarPeerConnection(uid, nome, criouOffer);
             peer.nome = nome;
@@ -436,7 +462,6 @@ const VideoChamada = (() => {
             }
         });
 
-        // Remove peers de quem saiu
         peers.forEach((peer, uid) => {
             if (!participantes[uid]) {
                 fecharPeer(uid);
@@ -608,7 +633,6 @@ const VideoChamada = (() => {
         if (encerrando) return;
         encerrando = true;
 
-        // Fecha todos os peers
         peers.forEach((_, uid) => fecharPeer(uid));
 
         if (localStream) {
@@ -621,7 +645,6 @@ const VideoChamada = (() => {
         if (unsubSinais) { try { unsubSinais(); } catch (_) {} unsubSinais = null; }
         if (unsubCandidatos) { try { unsubCandidatos(); } catch (_) {} unsubCandidatos = null; }
 
-        // Propaga encerramento se não foi remoto
         if (!remoto && salaAtual && db) {
             import("https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js").then((fs) => {
                 fs.updateDoc(fs.doc(db, "chamadas", salaAtual), {
@@ -632,7 +655,6 @@ const VideoChamada = (() => {
             });
         }
 
-        // Limpa sala após um tempo
         if (salaAtual && db) {
             const salaParaApagar = salaAtual;
             import("https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js").then((fs) => {
