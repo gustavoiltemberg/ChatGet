@@ -150,56 +150,47 @@ const VideoChamada = (() => {
         videoRemoto.title = 'Duplo clique para minimizar (Picture-in-Picture)';
     }
 
-    function criarPipBox() {
-        if (document.getElementById('video-pip')) return;
+function criarPipBox() {
+    if (document.getElementById('video-pip')) return;
 
-        pipBox = document.createElement('div');
-        pipBox.id = 'video-pip';
-        pipBox.className = 'video-pip';
-        pipBox.setAttribute('role', 'button');
-        pipBox.setAttribute('aria-label', 'Voltar para a chamada de vídeo');
-        pipBox.title = 'Clique para voltar à chamada • Arraste para mover';
-        pipBox.innerHTML = `
-            <div class="video-pip-videos">
-                <video class="video-pip-remoto" id="video-pip-remoto" autoplay playsinline></video>
-                <video class="video-pip-local" id="video-pip-local" autoplay playsinline muted></video>
-            </div>
-            <div class="video-pip-overlay">
-                <span class="video-pip-badge" id="video-pip-badge">📹</span>
-                <span class="video-pip-status" id="video-pip-status">Chamada ativa</span>
-                <button type="button" class="video-pip-encerrar" id="video-pip-encerrar" title="Encerrar chamada" aria-label="Encerrar chamada">📴</button>
-            </div>
-        `;
-        document.body.appendChild(pipBox);
+    pipBox = document.createElement('div');
+    pipBox.id = 'video-pip';
+    pipBox.className = 'video-pip';
+    pipBox.setAttribute('role', 'button');
+    pipBox.setAttribute('aria-label', 'Voltar para a chamada de vídeo');
+    pipBox.title = 'Clique para voltar à chamada • Arraste para mover';
+    pipBox.innerHTML = `
+        <div class="video-pip-videos">
+            <video class="video-pip-remoto" id="video-pip-remoto" autoplay playsinline></video>
+            <video class="video-pip-local" id="video-pip-local" autoplay playsinline muted></video>
+        </div>
+        <div class="video-pip-overlay">
+            <span class="video-pip-badge" id="video-pip-badge">📹</span>
+            <span class="video-pip-status" id="video-pip-status">Chamada ativa</span>
+        </div>
+    `;
+    document.body.appendChild(pipBox);
 
-        pipVideo = pipBox.querySelector('#video-pip-remoto');
-        pipVideoLocal = pipBox.querySelector('#video-pip-local');
-        pipStatus = pipBox.querySelector('#video-pip-status');
-        pipBadge = pipBox.querySelector('#video-pip-badge');
+    pipVideo = pipBox.querySelector('#video-pip-remoto');
+    pipVideoLocal = pipBox.querySelector('#video-pip-local');
+    pipStatus = pipBox.querySelector('#video-pip-status');
+    pipBadge = pipBox.querySelector('#video-pip-badge');
 
-        // ✅ Restaura posição salva (se houver)
-        restaurarPosicaoPip();
+    // ✅ Restaura posição salva (se houver)
+    restaurarPosicaoPip();
 
-        // ✅ Configura arrastar/soltar
-        configurarDragPip();
+    // ✅ Configura arrastar/soltar
+    configurarDragPip();
 
-        // Clique no PiP volta ao modal normal (exceto no botão de encerrar e se arrastou)
-        pipBox.addEventListener('click', (e) => {
-            if (e.target.closest('.video-pip-encerrar')) return;
-            if (pipBox.dataset.arrastou === '1') {
-                // Foi um arrasto, não um clique — não faz nada
-                pipBox.dataset.arrastou = '0';
-                return;
-            }
-            sairModoPip();
-        });
-
-        // Botão de encerrar dentro do PiP
-        pipBox.querySelector('#video-pip-encerrar').addEventListener('click', (e) => {
-            e.stopPropagation();
-            encerrarChamada();
-        });
-    }
+    // Clique no PiP volta ao modal normal (se não foi arrasto)
+    pipBox.addEventListener('click', (e) => {
+        if (pipBox.dataset.arrastou === '1') {
+            pipBox.dataset.arrastou = '0';
+            return;
+        }
+        sairModoPip();
+    });
+}
 
     // ---------- ARRASTAR / SOLTAR O PiP ----------
     function configurarDragPip() {
