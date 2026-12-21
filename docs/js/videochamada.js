@@ -17,7 +17,8 @@ const VideoChamada = (() => {
     let unsubSala = null;
     let unsubConvites = null;
     let alvoAtual = null;
-    let encerrando = false; // ✅ evita re-disparo de convites durante encerramento
+    let encerrando = false;
+    let remoteCandidatesBuffer = []; // ✅ buffer de candidatos remotos antes de ter remoteDescription
 
     let overlay = null;
     let videoRemoto = null;
@@ -193,6 +194,7 @@ const VideoChamada = (() => {
     // ---------- WEBRTC ----------
     function criarPeerConnection() {
         peerConnection = new RTCPeerConnection(ICE_SERVERS);
+        remoteCandidatesBuffer = [];
 
         localStream.getTracks().forEach((track) => {
             peerConnection.addTrack(track, localStream);
@@ -208,7 +210,7 @@ const VideoChamada = (() => {
                 import("https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js").then((fs) => {
                     fs.updateDoc(fs.doc(db, "chamadas", salaAtual), {
                         candidates: fs.arrayUnion(event.candidate.toJSON())
-                    });
+                    }).catch(() => {});
                 });
             }
         };
@@ -280,13 +282,13 @@ const VideoChamada = (() => {
 
                 if (data.status === 'recusada' || data.status === 'encerrada') {
                     statusEl.textContent = 'Chamada encerrada';
-                    encerrarChamada(true); // ✅ true = não propagar de novo
+                    encerrarChamada(true); // não propaga de novo
                 }
             });
         });
     }
 
-    // ---------- RECEBER CHAMADA (com filtro de tempo) ----------
+    // ---------- RECEBER CHAMADA ----------
     function escutarConvites() {
         if (!db || !meuUser?.id) return;
         import("https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js").then((fs) => {
@@ -305,20 +307,13 @@ const VideoChamada = (() => {
 
                 snap.docChanges().forEach((change) => {
                     if (change.type === 'added') {
-                        // ✅ Ignora se já estiver em chamada ou encerrando
                         if (salaAtual || encerrando) return;
-
                         const chamada = { id: change.doc.id, ...change.doc.data() };
-
-                        // ✅ Ignora chamadas antigas
                         if (chamada.criadaEm && (agora - chamada.criadaEm) > LIMITE_MS) {
                             deleteDoc(change.doc.ref).catch(() => {});
                             return;
                         }
-
-                        if (!overlay.classList.contains('show')) {
-                            abrir();
-                        }
+                        if (!overlay.classList.contains('show')) abrir();
                         alvoAtual = { id: chamada.callerId, name: chamada.callerNome };
                         salaAtual = chamada.id;
                         statusEl.textContent = `${chamada.callerNome} está ligando...`;
@@ -385,7 +380,7 @@ const VideoChamada = (() => {
                         });
                     }
                     if (d.status === 'encerrada' || d.status === 'recusada') {
-                        encerrarChamada(true); // ✅ não propaga de novo
+                        encerrarChamada(true);
                     }
                 });
 
@@ -408,38 +403,23 @@ const VideoChamada = (() => {
     }
 
     // ---------- ENCERRAR CHAMADA ----------
+    // ✅ Sempre grava status 'encerrada' no Firestore (mesmo se for remoto? Não: se for remoto, apenas limpa)
     function encerrarChamada(remoto = false) {
-        if (encerrando) return; // evita reentrância
+        if (encerrando) return;
         encerrando = true;
 
-        if (peerConnection) {
-            peerConnection.close();
-            peerConnection = null;
-        }
-        if (localStream) {
-            localStream.getTracks().forEach((t) => t.stop());
-            localStream = null;
-        }
-        if (videoLocal) videoLocal.srcObject = null;
-        if (videoRemoto) videoRemoto.srcObject = null;
-        if (unsubSala) { try { unsubSala(); } catch (_) {} unsubSala = null; }
-
-        // ✅ Propaga encerramento apenas se não foi remoto
+        // ✅ Propaga encerramento para o Firestore ANTES de limpar
         if (!remoto && salaAtual && db) {
             import("https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js").then((fs) => {
                 fs.updateDoc(fs.doc(db, "chamadas", salaAtual), { status: 'encerrada' }).catch(() => {});
             });
         }
 
-        // ✅ Apaga o documento para não re-disparar
-        if (salaAtual && db) {
-            const salaParaApagar = salaAtual;
-            import("https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js").then((fs) => {
-                setTimeout(() => {
-                    fs.deleteDoc(fs.doc(db, "chamadas", salaParaApagar)).catch(() => {});
-                }, 500);
-            });
-        }
+        if (peerConnection) { peerConnection.close(); peerConnection = null; }
+        if (localStream) { localStream.getTracks().forEach((t) => t.stop()); localStream = null; }
+        if (videoLocal) videoLocal.srcObject = null;
+        if (videoRemoto) videoRemoto.srcObject = null;
+        if (unsubSala) { try { unsubSala(); } catch (_) {} unsubSala = null; }
 
         salaAtual = null;
         alvoAtual = null;
@@ -452,12 +432,9 @@ const VideoChamada = (() => {
             btnMutar.style.display = 'none';
             btnCamera.style.display = 'none';
             statusEl.textContent = remoto ? 'Chamada encerrada pelo oponente' : 'Escolha um usuário para ligar';
-            if (overlay.classList.contains('show')) {
-                carregarAdversarios();
-            }
+            if (overlay.classList.contains('show')) carregarAdversarios();
         }
 
-        // ✅ Libera flag após um tempo
         setTimeout(() => { encerrando = false; }, 1000);
     }
 
@@ -479,7 +456,6 @@ const VideoChamada = (() => {
         }
     }
 
-    // ---------- API PÚBLICA ----------
     return { init, abrir, fechar, initFirebase };
 })();
 
