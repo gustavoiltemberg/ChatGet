@@ -1,5 +1,6 @@
 // ============================================================
 // CHAMADA DE VÍDEO P2P (WebRTC + Firestore signaling)
+// + MODO PICTURE-IN-PICTURE (estilo Google Meet)
 // ============================================================
 // Coleção Firestore:
 //   chamadas/{salaId}
@@ -17,8 +18,9 @@ const VideoChamada = (() => {
     let unsubSala = null;
     let unsubConvites = null;
     let alvoAtual = null;
-    let encerrando = false; // ✅ evita re-disparo de convites durante encerramento
+    let encerrando = false;
 
+    // UI — modal normal
     let overlay = null;
     let videoRemoto = null;
     let videoLocal = null;
@@ -28,6 +30,14 @@ const VideoChamada = (() => {
     let btnEncerrar = null;
     let btnMutar = null;
     let btnCamera = null;
+
+    // UI — PiP (picture-in-picture)
+    let pipBox = null;
+    let pipVideo = null;
+    let pipVideoLocal = null;
+    let pipStatus = null;
+    let pipBadge = null;
+    let modoPip = false;
 
     const ICE_SERVERS = {
         iceServers: [
@@ -40,6 +50,7 @@ const VideoChamada = (() => {
     function init() {
         injetarBotao();
         criarOverlay();
+        criarPipBox();
     }
 
     function injetarBotao() {
@@ -68,7 +79,10 @@ const VideoChamada = (() => {
             <div class="video-modal" role="dialog" aria-modal="true">
                 <div class="video-header">
                     <h2>Chamada de Vídeo</h2>
-                    <button type="button" class="video-close" id="video-close" aria-label="Fechar">&times;</button>
+                    <div class="video-header-actions">
+                        <button type="button" class="video-minimize" id="video-minimize" title="Minimizar (Picture-in-Picture)" aria-label="Minimizar chamada">🗕</button>
+                        <button type="button" class="video-close" id="video-close" aria-label="Fechar">&times;</button>
+                    </div>
                 </div>
 
                 <div class="video-palco">
@@ -105,6 +119,7 @@ const VideoChamada = (() => {
         btnCamera = overlay.querySelector('#video-camera');
 
         overlay.querySelector('#video-close').addEventListener('click', fechar);
+        overlay.querySelector('#video-minimize').addEventListener('click', entrarModoPip);
         overlay.addEventListener('click', (e) => { if (e.target === overlay) fechar(); });
 
         btnAtender.addEventListener('click', atenderChamada);
@@ -112,6 +127,52 @@ const VideoChamada = (() => {
         btnEncerrar.addEventListener('click', encerrarChamada);
         btnMutar.addEventListener('click', toggleMudo);
         btnCamera.addEventListener('click', toggleCamera);
+
+        // Clique no vídeo remoto também entra em PiP (quando há chamada ativa)
+        videoRemoto.addEventListener('dblclick', () => {
+            if (peerConnection && !modoPip) entrarModoPip();
+        });
+        videoRemoto.title = 'Duplo clique para minimizar (Picture-in-Picture)';
+    }
+
+    function criarPipBox() {
+        if (document.getElementById('video-pip')) return;
+
+        pipBox = document.createElement('div');
+        pipBox.id = 'video-pip';
+        pipBox.className = 'video-pip';
+        pipBox.setAttribute('role', 'button');
+        pipBox.setAttribute('aria-label', 'Voltar para a chamada de vídeo');
+        pipBox.title = 'Clique para voltar à chamada';
+        pipBox.innerHTML = `
+            <div class="video-pip-videos">
+                <video class="video-pip-remoto" id="video-pip-remoto" autoplay playsinline></video>
+                <video class="video-pip-local" id="video-pip-local" autoplay playsinline muted></video>
+            </div>
+            <div class="video-pip-overlay">
+                <span class="video-pip-badge" id="video-pip-badge">📹</span>
+                <span class="video-pip-status" id="video-pip-status">Chamada ativa</span>
+                <button type="button" class="video-pip-encerrar" id="video-pip-encerrar" title="Encerrar chamada" aria-label="Encerrar chamada">📴</button>
+            </div>
+        `;
+        document.body.appendChild(pipBox);
+
+        pipVideo = pipBox.querySelector('#video-pip-remoto');
+        pipVideoLocal = pipBox.querySelector('#video-pip-local');
+        pipStatus = pipBox.querySelector('#video-pip-status');
+        pipBadge = pipBox.querySelector('#video-pip-badge');
+
+        // Clique no PiP volta ao modal normal
+        pipBox.addEventListener('click', (e) => {
+            if (e.target.closest('.video-pip-encerrar')) return;
+            sairModoPip();
+        });
+
+        // Botão de encerrar dentro do PiP
+        pipBox.querySelector('#video-pip-encerrar').addEventListener('click', (e) => {
+            e.stopPropagation();
+            encerrarChamada();
+        });
     }
 
     // ---------- INTEGRAÇÃO FIREBASE ----------
@@ -166,8 +227,12 @@ const VideoChamada = (() => {
     // ---------- ABRIR / FECHAR ----------
     function abrir() {
         if (!overlay) criarOverlay();
+        if (!pipBox) criarPipBox();
         overlay.classList.add('show');
         document.body.style.overflow = 'hidden';
+        modoPip = false;
+        if (pipBox) pipBox.classList.remove('show');
+
         if (!db || !meuUser?.id) {
             statusEl.textContent = 'Faça login para usar a chamada de vídeo';
             return;
@@ -189,6 +254,46 @@ const VideoChamada = (() => {
         if (window.__unsubVideoAdv) { try { window.__unsubVideoAdv(); } catch (_) {} window.__unsubVideoAdv = null; }
         overlay.classList.remove('show');
         document.body.style.overflow = '';
+        modoPip = false;
+        if (pipBox) pipBox.classList.remove('show');
+    }
+
+    // ---------- PICTURE-IN-PICTURE ----------
+    function entrarModoPip() {
+        // Só faz sentido se houver chamada em andamento
+        if (!peerConnection || !salaAtual) {
+            statusEl.textContent = 'Inicie uma chamada para usar o modo PiP';
+            return;
+        }
+        if (modoPip) return;
+
+        modoPip = true;
+
+        // Transfere os streams para os vídeos do PiP
+        if (pipVideo) pipVideo.srcObject = remoteStream || videoRemoto.srcObject || null;
+        if (pipVideoLocal) pipVideoLocal.srcObject = localStream || videoLocal.srcObject || null;
+
+        // Esconde o modal e mostra o PiP
+        overlay.classList.remove('show');
+        document.body.style.overflow = '';
+        pipBox.classList.add('show');
+    }
+
+    function sairModoPip() {
+        if (!modoPip) return;
+        modoPip = false;
+
+        // Transfere os streams de volta para o modal
+        if (videoRemoto) videoRemoto.srcObject = pipVideo.srcObject || null;
+        if (videoLocal) videoLocal.srcObject = pipVideoLocal.srcObject || null;
+
+        // Limpa o PiP
+        if (pipVideo) pipVideo.srcObject = null;
+        if (pipVideoLocal) pipVideoLocal.srcObject = null;
+
+        pipBox.classList.remove('show');
+        overlay.classList.add('show');
+        document.body.style.overflow = 'hidden';
     }
 
     // ---------- WEBRTC ----------
@@ -201,8 +306,12 @@ const VideoChamada = (() => {
 
         peerConnection.ontrack = (event) => {
             remoteStream = event.streams[0];
-            videoRemoto.srcObject = remoteStream;
-            videoRemoto.style.display = 'block';
+            if (modoPip) {
+                if (pipVideo) pipVideo.srcObject = remoteStream;
+            } else {
+                videoRemoto.srcObject = remoteStream;
+                videoRemoto.style.display = 'block';
+            }
         };
 
         peerConnection.onicecandidate = (event) => {
@@ -267,13 +376,11 @@ const VideoChamada = (() => {
                 if (!snap.exists()) return;
                 const data = snap.data();
 
-                // 1. Quando a resposta chegar, define a descrição remota
                 if (data.answer && peerConnection && !peerConnection.currentRemoteDescription) {
                     peerConnection.setRemoteDescription(new RTCSessionDescription(data.answer))
                         .catch(err => console.error('Erro ao definir remote description:', err));
                 }
 
-                // 2. Adiciona candidatos ICE
                 if (data.candidates && data.candidates.length && peerConnection) {
                     data.candidates.forEach((c) => {
                         if (c && !c._added) {
@@ -284,7 +391,6 @@ const VideoChamada = (() => {
                     });
                 }
 
-                // ✅ 3. CORREÇÃO: Atualiza a interface quando a chamada for aceita
                 if (data.status === 'ativa') {
                     statusEl.textContent = 'Chamada ativa';
                     btnEncerrar.style.display = 'inline-block';
@@ -292,16 +398,15 @@ const VideoChamada = (() => {
                     btnCamera.style.display = 'inline-block';
                 }
 
-                // 4. Se a chamada foi recusada ou encerrada
                 if (data.status === 'recusada' || data.status === 'encerrada') {
                     statusEl.textContent = 'Chamada encerrada';
-                    encerrarChamada(true); // ✅ true = não propagar de novo
+                    encerrarChamada(true);
                 }
             });
         });
     }
 
-    // ---------- RECEBER CHAMADA (com filtro de tempo) ----------
+    // ---------- RECEBER CHAMADA ----------
     function escutarConvites() {
         if (!db || !meuUser?.id) return;
         import("https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js").then((fs) => {
@@ -320,12 +425,10 @@ const VideoChamada = (() => {
 
                 snap.docChanges().forEach((change) => {
                     if (change.type === 'added') {
-                        // ✅ Ignora se já estiver em chamada ou encerrando
                         if (salaAtual || encerrando) return;
 
                         const chamada = { id: change.doc.id, ...change.doc.data() };
 
-                        // ✅ Ignora chamadas antigas
                         if (chamada.criadaEm && (agora - chamada.criadaEm) > LIMITE_MS) {
                             deleteDoc(change.doc.ref).catch(() => {});
                             return;
@@ -402,7 +505,7 @@ const VideoChamada = (() => {
                         });
                     }
                     if (d.status === 'encerrada' || d.status === 'recusada') {
-                        encerrarChamada(true); // ✅ não propaga de novo
+                        encerrarChamada(true);
                     }
                 });
 
@@ -426,7 +529,7 @@ const VideoChamada = (() => {
 
     // ---------- ENCERRAR CHAMADA ----------
     function encerrarChamada(remoto = false) {
-        if (encerrando) return; // evita reentrância
+        if (encerrando) return;
         encerrando = true;
 
         if (peerConnection) {
@@ -444,16 +547,16 @@ const VideoChamada = (() => {
         if (videoRemoto) {
             videoRemoto.srcObject = null;
         }
+        if (pipVideo) pipVideo.srcObject = null;
+        if (pipVideoLocal) pipVideoLocal.srcObject = null;
         if (unsubSala) { try { unsubSala(); } catch (_) {} unsubSala = null; }
 
-        // ✅ Propaga encerramento apenas se não foi remoto
         if (!remoto && salaAtual && db) {
             import("https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js").then((fs) => {
                 fs.updateDoc(fs.doc(db, "chamadas", salaAtual), { status: 'encerrada' }).catch(() => {});
             });
         }
 
-        // ✅ Apaga o documento para não re-disparar
         if (salaAtual && db) {
             const salaParaApagar = salaAtual;
             import("https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js").then((fs) => {
@@ -465,6 +568,9 @@ const VideoChamada = (() => {
 
         salaAtual = null;
         alvoAtual = null;
+        modoPip = false;
+
+        if (pipBox) pipBox.classList.remove('show');
 
         if (overlay) {
             overlay.querySelector('#video-adversarios').style.display = 'block';
@@ -479,7 +585,6 @@ const VideoChamada = (() => {
             }
         }
 
-        // ✅ Libera flag após um tempo
         setTimeout(() => { encerrando = false; }, 1000);
     }
 
@@ -489,6 +594,9 @@ const VideoChamada = (() => {
         if (audioTrack) {
             audioTrack.enabled = !audioTrack.enabled;
             btnMutar.textContent = audioTrack.enabled ? '🎤 Mudo' : '🎤 Ativar';
+            if (pipBadge) {
+                pipBadge.textContent = audioTrack.enabled ? '📹' : '🔇';
+            }
         }
     }
 
