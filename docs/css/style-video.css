@@ -121,8 +121,8 @@ body.green-theme .chat__header #btn-open-video { border-color: #a3e4c4 !importan
 }
 
 .video-remoto {
-    width: 240px;      /* ✅ bolinha maior (era 160px herdado) */
-    height: 240px;
+    width: 280px;      /* ✅ bolinha maior (era 160px herdado) */
+    height: 280px;
     border-color: cadetblue;
     box-shadow: 0 0 20px rgba(95, 158, 160, 0.5);
 }
@@ -251,7 +251,7 @@ body.green-theme .video-adversario-btn { background: #fff; color: #2ecc71; borde
 @media (max-width: 600px) {
     .video-modal { padding: 12px; }
     .video-balao { width: 120px; height: 120px; }
-    .video-remoto { width: 170px; height: 170px; }  /* ✅ bolinha maior no celular */
+    .video-remoto { width: 200px; height: 200px; }  /* ✅ bolinha maior no celular */
     .video-local { width: 64px; height: 64px; }
     .video-header h2 { font-size: 1rem; }
 }
