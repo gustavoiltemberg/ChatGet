@@ -946,6 +946,15 @@ const entrarNoChat = async (uid, nome) => {
         console.error("Erro ao carregar Jogo da Velha:", e);
     }
 
+    // ✅ AQUI: inicializa a chamada de vídeo
+    try {
+        if (window.VideoChamada && typeof window.VideoChamada.initFirebase === 'function') {
+            window.VideoChamada.initFirebase(db, user);
+        }
+    } catch (e) {
+        console.error("Erro ao carregar chamada de vídeo:", e);
+    }
+
     unsubs.typing = ouvirDigitando(db, user.id, (nomes) => {
         const texto = formatarTextoDigitando(nomes);
         if (texto) {
@@ -1277,6 +1286,11 @@ const cleanupChatSession = async () => {
         try { window.JogoVelha.fechar(); } catch (_) {}
     }
 
+    // ✅ AQUI: fecha a chamada de vídeo
+    if (window.VideoChamada && typeof window.VideoChamada.fechar === 'function') {
+        try { window.VideoChamada.fechar(); } catch (_) {}
+    }
+
     cleanupAllListeners();
     jaIniciado = false;
     logandoManualmente = false;
@@ -1315,6 +1329,11 @@ btnLogout.addEventListener("click", async () => {
         if (user.id) {
             if (window.JogoVelha && typeof window.JogoVelha.fechar === 'function') {
                 try { window.JogoVelha.fechar(); } catch (_) {}
+            }
+
+            // ✅ AQUI: fecha a chamada de vídeo
+            if (window.VideoChamada && typeof window.VideoChamada.fechar === 'function') {
+                try { window.VideoChamada.fechar(); } catch (_) {}
             }
 
             estaDigitando = false;
