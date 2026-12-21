@@ -124,7 +124,16 @@ const VideoChamada = (() => {
 
         overlay.querySelector('#video-close').addEventListener('click', fechar);
         overlay.querySelector('#video-minimize').addEventListener('click', entrarModoPip);
-        overlay.addEventListener('click', (e) => { if (e.target === overlay) fechar(); });
+
+        // ✅ Clique fora: minimiza se chamada ativa; senão fecha
+        overlay.addEventListener('click', (e) => {
+            if (e.target !== overlay) return;
+            if (peerConnection && salaAtual) {
+                entrarModoPip();
+            } else {
+                fechar();
+            }
+        });
 
         btnAtender.addEventListener('click', atenderChamada);
         btnRecusar.addEventListener('click', recusarChamada);
