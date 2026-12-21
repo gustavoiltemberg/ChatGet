@@ -180,6 +180,7 @@ const VideoChamada = (() => {
         btnRecusar.style.display = 'none';
         btnMutar.style.display = 'none';
         btnCamera.style.display = 'none';
+        videoLocal.style.display = 'none';
     }
 
     function fechar() {
@@ -201,6 +202,7 @@ const VideoChamada = (() => {
         peerConnection.ontrack = (event) => {
             remoteStream = event.streams[0];
             videoRemoto.srcObject = remoteStream;
+            videoRemoto.style.display = 'block';
         };
 
         peerConnection.onicecandidate = (event) => {
@@ -208,7 +210,7 @@ const VideoChamada = (() => {
                 import("https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js").then((fs) => {
                     fs.updateDoc(fs.doc(db, "chamadas", salaAtual), {
                         candidates: fs.arrayUnion(event.candidate.toJSON())
-                    });
+                    }).catch(() => {});
                 });
             }
         };
@@ -265,19 +267,32 @@ const VideoChamada = (() => {
                 if (!snap.exists()) return;
                 const data = snap.data();
 
-                if (data.answer && !peerConnection.currentRemoteDescription) {
-                    peerConnection.setRemoteDescription(new RTCSessionDescription(data.answer));
+                // 1. Quando a resposta chegar, define a descrição remota
+                if (data.answer && peerConnection && !peerConnection.currentRemoteDescription) {
+                    peerConnection.setRemoteDescription(new RTCSessionDescription(data.answer))
+                        .catch(err => console.error('Erro ao definir remote description:', err));
                 }
 
-                if (data.candidates && data.candidates.length) {
+                // 2. Adiciona candidatos ICE
+                if (data.candidates && data.candidates.length && peerConnection) {
                     data.candidates.forEach((c) => {
                         if (c && !c._added) {
-                            peerConnection.addIceCandidate(new RTCIceCandidate(c));
+                            peerConnection.addIceCandidate(new RTCIceCandidate(c))
+                                .catch(err => console.error('Erro ao adicionar ICE candidate:', err));
                             c._added = true;
                         }
                     });
                 }
 
+                // ✅ 3. CORREÇÃO: Atualiza a interface quando a chamada for aceita
+                if (data.status === 'ativa') {
+                    statusEl.textContent = 'Chamada ativa';
+                    btnEncerrar.style.display = 'inline-block';
+                    btnMutar.style.display = 'inline-block';
+                    btnCamera.style.display = 'inline-block';
+                }
+
+                // 4. Se a chamada foi recusada ou encerrada
                 if (data.status === 'recusada' || data.status === 'encerrada') {
                     statusEl.textContent = 'Chamada encerrada';
                     encerrarChamada(true); // ✅ true = não propagar de novo
@@ -375,11 +390,13 @@ const VideoChamada = (() => {
                 });
 
                 unsubSala = onSnapshot(doc(db, "chamadas", salaAtual), (snap2) => {
+                    if (!snap2.exists()) return;
                     const d = snap2.data();
                     if (d.candidates) {
                         d.candidates.forEach((c) => {
-                            if (c && !c._added) {
-                                peerConnection.addIceCandidate(new RTCIceCandidate(c));
+                            if (c && !c._added && peerConnection) {
+                                peerConnection.addIceCandidate(new RTCIceCandidate(c))
+                                    .catch(err => console.error('Erro ICE (atender):', err));
                                 c._added = true;
                             }
                         });
@@ -420,8 +437,13 @@ const VideoChamada = (() => {
             localStream.getTracks().forEach((t) => t.stop());
             localStream = null;
         }
-        if (videoLocal) videoLocal.srcObject = null;
-        if (videoRemoto) videoRemoto.srcObject = null;
+        if (videoLocal) {
+            videoLocal.srcObject = null;
+            videoLocal.style.display = 'none';
+        }
+        if (videoRemoto) {
+            videoRemoto.srcObject = null;
+        }
         if (unsubSala) { try { unsubSala(); } catch (_) {} unsubSala = null; }
 
         // ✅ Propaga encerramento apenas se não foi remoto
