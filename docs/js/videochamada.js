@@ -1,10 +1,11 @@
 // ============================================================
 // CHAMADA DE VÍDEO P2P (WebRTC + Firestore signaling)
 // ============================================================
-// Coleção Firestore:
-//   chamadas/{salaId}
-//     callerId, callerNome, calleeId, calleeNome
-//     offer, answer, candidates[], status
+// Estados:
+//   "ocioso"    -> escolhendo adversário
+//   "chamando"  -> eu liguei, aguardando atender
+//   "recebendo" -> alguém está me ligando
+//   "ativa"     -> chamada em andamento
 // ============================================================
 
 const VideoChamada = (() => {
@@ -17,6 +18,7 @@ const VideoChamada = (() => {
     let unsubSala = null;
     let unsubConvites = null;
     let alvoAtual = null;
+    let estado = 'ocioso'; // ocioso | chamando | recebendo | ativa
 
     let overlay = null;
     let videoRemoto = null;
@@ -120,6 +122,29 @@ const VideoChamada = (() => {
         escutarConvites();
     }
 
+    // ---------- CONTROLE DE UI POR ESTADO ----------
+    function atualizarUI() {
+        if (!overlay) return;
+
+        const mostrarAdversarios = (estado === 'ocioso');
+        const mostrarAtenderRecusar = (estado === 'recebendo');
+        const mostrarControlesAtiva = (estado === 'ativa');
+        const mostrarEncerrar = (estado === 'chamando' || estado === 'ativa');
+
+        overlay.querySelector('#video-adversarios').style.display =
+            mostrarAdversarios ? 'block' : 'none';
+
+        btnAtender.style.display = mostrarAtenderRecusar ? 'inline-block' : 'none';
+        btnRecusar.style.display = mostrarAtenderRecusar ? 'inline-block' : 'none';
+        btnEncerrar.style.display = mostrarEncerrar ? 'inline-block' : 'none';
+        btnMutar.style.display = mostrarControlesAtiva ? 'inline-block' : 'none';
+        btnCamera.style.display = mostrarControlesAtiva ? 'inline-block' : 'none';
+
+        // Esconde os balões se não houver vídeo ativo
+        videoRemoto.style.display = (estado === 'ativa') ? 'block' : 'none';
+        videoLocal.style.display = (estado === 'ativa' || estado === 'chamando') ? 'block' : 'none';
+    }
+
     // ---------- LISTA DE USUÁRIOS ONLINE ----------
     function carregarAdversarios() {
         if (!db || !meuUser?.id) return;
@@ -171,10 +196,11 @@ const VideoChamada = (() => {
             statusEl.textContent = 'Faça login para usar a chamada de vídeo';
             return;
         }
-        overlay.querySelector('#video-adversarios').style.display = 'block';
-        statusEl.textContent = 'Escolha um usuário para ligar';
-        carregarAdversarios();
-        btnEncerrar.style.display = 'none';
+        if (estado === 'ocioso') {
+            statusEl.textContent = 'Escolha um usuário para ligar';
+            carregarAdversarios();
+        }
+        atualizarUI();
     }
 
     function fechar() {
@@ -213,16 +239,18 @@ const VideoChamada = (() => {
         if (!db || !meuUser?.id) return;
         alvoAtual = alvo;
         salaAtual = 'chamada_' + meuUser.id + '_' + Date.now();
-        overlay.querySelector('#video-adversarios').style.display = 'none';
+        estado = 'chamando';
         statusEl.textContent = `Ligando para ${alvo.name}...`;
-        btnEncerrar.style.display = 'inline-block';
+        atualizarUI();
 
+        // ✅ Pede a câmera somente aqui (clique do usuário)
         try {
             localStream = await navigator.mediaDevices.getUserMedia({ video: true, audio: true });
             videoLocal.srcObject = localStream;
-            videoLocal.style.display = 'block';
         } catch (e) {
             statusEl.textContent = 'Permissão de câmera/microfone negada';
+            estado = 'ocioso';
+            atualizarUI();
             return;
         }
 
@@ -266,6 +294,12 @@ const VideoChamada = (() => {
                     statusEl.textContent = 'Chamada encerrada';
                     encerrarChamada();
                 }
+
+                if (data.status === 'ativa' && estado === 'chamando') {
+                    estado = 'ativa';
+                    statusEl.textContent = 'Chamada ativa';
+                    atualizarUI();
+                }
             });
         });
     }
@@ -287,15 +321,15 @@ const VideoChamada = (() => {
                 snap.docChanges().forEach((change) => {
                     if (change.type === 'added') {
                         const chamada = { id: change.doc.id, ...change.doc.data() };
-                        if (!overlay.classList.contains('show')) {
-                            abrir();
-                        }
+                        // ✅ NÃO pede câmera aqui! Apenas mostra o modal
+                        if (!overlay) criarOverlay();
+                        overlay.classList.add('show');
+                        document.body.style.overflow = 'hidden';
                         alvoAtual = { id: chamada.callerId, name: chamada.callerNome };
                         salaAtual = chamada.id;
+                        estado = 'recebendo';
                         statusEl.textContent = `${chamada.callerNome} está ligando...`;
-                        btnAtender.style.display = 'inline-block';
-                        btnRecusar.style.display = 'inline-block';
-                        btnEncerrar.style.display = 'none';
+                        atualizarUI();
                     }
                 });
             });
@@ -305,10 +339,11 @@ const VideoChamada = (() => {
     // ---------- ATENDER CHAMADA ----------
     async function atenderChamada() {
         if (!salaAtual) return;
+
+        // ✅ Só aqui (clique do usuário) pedimos a câmera
         try {
             localStream = await navigator.mediaDevices.getUserMedia({ video: true, audio: true });
             videoLocal.srcObject = localStream;
-            videoLocal.style.display = 'block';
         } catch (e) {
             statusEl.textContent = 'Permissão de câmera/microfone negada';
             return;
@@ -317,7 +352,7 @@ const VideoChamada = (() => {
         criarPeerConnection();
 
         import("https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js").then((fs) => {
-            const { doc, getDoc, updateDoc, onSnapshot, arrayUnion } = fs;
+            const { doc, getDoc, updateDoc, onSnapshot } = fs;
             getDoc(doc(db, "chamadas", salaAtual)).then(async (snap) => {
                 const data = snap.data();
                 await peerConnection.setRemoteDescription(new RTCSessionDescription(data.offer));
@@ -342,33 +377,25 @@ const VideoChamada = (() => {
                     if (d.status === 'encerrada') encerrarChamada();
                 });
 
-                btnAtender.style.display = 'none';
-                btnRecusar.style.display = 'none';
-                btnEncerrar.style.display = 'inline-block';
-                btnMutar.style.display = 'inline-block';
-                btnCamera.style.display = 'inline-block';
+                estado = 'ativa';
                 statusEl.textContent = 'Chamada ativa';
+                atualizarUI();
             });
         });
     }
 
     function recusarChamada() {
-        if (!salaAtual) return;
-        import("https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js").then((fs) => {
-            fs.updateDoc(fs.doc(db, "chamadas", salaAtual), { status: 'recusada' });
-        });
+        if (salaAtual && db) {
+            import("https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js").then((fs) => {
+                fs.updateDoc(fs.doc(db, "chamadas", salaAtual), { status: 'recusada' }).catch(() => {});
+            });
+        }
         encerrarChamada();
     }
 
     function encerrarChamada() {
-        if (peerConnection) {
-            peerConnection.close();
-            peerConnection = null;
-        }
-        if (localStream) {
-            localStream.getTracks().forEach((t) => t.stop());
-            localStream = null;
-        }
+        if (peerConnection) { peerConnection.close(); peerConnection = null; }
+        if (localStream) { localStream.getTracks().forEach((t) => t.stop()); localStream = null; }
         if (videoLocal) videoLocal.srcObject = null;
         if (videoRemoto) videoRemoto.srcObject = null;
         if (unsubSala) { try { unsubSala(); } catch (_) {} unsubSala = null; }
@@ -381,15 +408,11 @@ const VideoChamada = (() => {
 
         salaAtual = null;
         alvoAtual = null;
+        estado = 'ocioso';
 
         if (overlay) {
-            overlay.querySelector('#video-adversarios').style.display = 'block';
-            btnAtender.style.display = 'none';
-            btnRecusar.style.display = 'none';
-            btnEncerrar.style.display = 'none';
-            btnMutar.style.display = 'none';
-            btnCamera.style.display = 'none';
             statusEl.textContent = 'Escolha um usuário para ligar';
+            atualizarUI();
             carregarAdversarios();
         }
     }
@@ -412,7 +435,6 @@ const VideoChamada = (() => {
         }
     }
 
-    // ---------- API PÚBLICA ----------
     return { init, abrir, fechar, initFirebase };
 })();
 
