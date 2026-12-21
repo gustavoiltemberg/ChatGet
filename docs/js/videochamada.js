@@ -80,7 +80,11 @@ const VideoChamada = (() => {
                 <div class="video-header">
                     <h2>Chamada de Vídeo</h2>
                     <div class="video-header-actions">
-                        <button type="button" class="video-minimize" id="video-minimize" title="Minimizar (Picture-in-Picture)" aria-label="Minimizar chamada">🗕</button>
+                        <button type="button" class="video-minimize" id="video-minimize" title="Minimizar (Picture-in-Picture)" aria-label="Minimizar chamada">
+                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <line x1="5" y1="12" x2="19" y2="12"></line>
+                            </svg>
+                        </button>
                         <button type="button" class="video-close" id="video-close" aria-label="Fechar">&times;</button>
                     </div>
                 </div>
@@ -128,7 +132,7 @@ const VideoChamada = (() => {
         btnMutar.addEventListener('click', toggleMudo);
         btnCamera.addEventListener('click', toggleCamera);
 
-        // Clique no vídeo remoto também entra em PiP (quando há chamada ativa)
+        // Duplo clique no vídeo remoto também entra em PiP
         videoRemoto.addEventListener('dblclick', () => {
             if (peerConnection && !modoPip) entrarModoPip();
         });
@@ -162,7 +166,7 @@ const VideoChamada = (() => {
         pipStatus = pipBox.querySelector('#video-pip-status');
         pipBadge = pipBox.querySelector('#video-pip-badge');
 
-        // Clique no PiP volta ao modal normal
+        // Clique no PiP volta ao modal normal (exceto no botão de encerrar)
         pipBox.addEventListener('click', (e) => {
             if (e.target.closest('.video-pip-encerrar')) return;
             sairModoPip();
@@ -260,7 +264,6 @@ const VideoChamada = (() => {
 
     // ---------- PICTURE-IN-PICTURE ----------
     function entrarModoPip() {
-        // Só faz sentido se houver chamada em andamento
         if (!peerConnection || !salaAtual) {
             statusEl.textContent = 'Inicie uma chamada para usar o modo PiP';
             return;

@@ -419,3 +419,204 @@ body.green-theme .video-adversario-btn { background: #fff; color: #2ecc71; borde
         font-size: 0.8rem;
     }
 }
+
+/* ============================================================
+   ADIÇÕES: botão minimizar SVG + PiP com botão no topo direito
+   ============================================================ */
+
+.video-header-actions {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.video-minimize {
+    background: rgba(255, 255, 255, 0.12);
+    color: #fff;
+    border: none;
+    border-radius: 10px;
+    width: 34px;
+    height: 34px;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0;
+    transition: background 0.2s ease, transform 0.15s ease;
+    -webkit-tap-highlight-color: transparent;
+}
+
+.video-minimize svg {
+    display: block;
+    width: 16px;
+    height: 16px;
+    pointer-events: none;
+}
+
+.video-minimize:hover {
+    background: rgba(255, 255, 255, 0.25);
+    transform: scale(1.06);
+}
+
+.video-minimize:active {
+    transform: scale(0.94);
+}
+
+/* Bolha PiP */
+.video-pip {
+    position: fixed;
+    right: 18px;
+    bottom: 18px;
+    width: 220px;
+    height: 150px;
+    border-radius: 16px;
+    overflow: hidden;
+    background: #111;
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.55);
+    border: 2px solid rgba(255, 255, 255, 0.18);
+    cursor: pointer;
+    z-index: 9999;
+    display: none;
+    opacity: 0;
+    transform: translateY(12px) scale(0.96);
+    transition: opacity 0.22s ease, transform 0.22s ease, box-shadow 0.2s ease;
+    user-select: none;
+}
+
+.video-pip.show {
+    display: block;
+    opacity: 1;
+    transform: translateY(0) scale(1);
+}
+
+.video-pip:hover {
+    box-shadow: 0 14px 38px rgba(0, 0, 0, 0.7);
+    border-color: rgba(255, 255, 255, 0.35);
+}
+
+.video-pip-videos {
+    position: relative;
+    width: 100%;
+    height: 100%;
+    background: #000;
+}
+
+.video-pip-remoto {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+    background: #000;
+}
+
+.video-pip-local {
+    position: absolute;
+    right: 6px;
+    bottom: 6px;
+    width: 34%;
+    aspect-ratio: 4 / 3;
+    object-fit: cover;
+    border-radius: 10px;
+    border: 1.5px solid rgba(255, 255, 255, 0.7);
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.5);
+    background: #000;
+    z-index: 1;
+    pointer-events: none;
+}
+
+.video-pip-overlay {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    padding: 8px;
+    background: linear-gradient(to bottom, rgba(0, 0, 0, 0.55), transparent 45%);
+}
+
+.video-pip-badge {
+    font-size: 1rem;
+    filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.8));
+}
+
+.video-pip-status {
+    font-size: 0.68rem;
+    color: #fff;
+    text-shadow: 0 1px 2px rgba(0, 0, 0, 0.9);
+    margin-left: 6px;
+    flex: 1;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.video-pip-encerrar {
+    pointer-events: auto;
+    position: absolute;
+    top: 8px;
+    right: 8px;
+    background: rgba(231, 76, 60, 0.9);
+    color: #fff;
+    border: none;
+    border-radius: 8px;
+    width: 30px;
+    height: 30px;
+    cursor: pointer;
+    font-size: 0.9rem;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    transition: background 0.2s ease, transform 0.15s ease;
+    z-index: 3;
+    -webkit-tap-highlight-color: transparent;
+}
+
+.video-pip-encerrar:hover {
+    background: #c0392b;
+    transform: scale(1.08);
+}
+
+.video-pip-encerrar:active {
+    transform: scale(0.94);
+}
+
+@media (max-width: 600px) {
+    .video-minimize {
+        width: 40px;
+        height: 40px;
+        border-radius: 12px;
+    }
+
+    .video-minimize svg {
+        width: 18px;
+        height: 18px;
+    }
+
+    .video-pip {
+        width: 150px;
+        height: 108px;
+        right: 10px;
+        bottom: 10px;
+        border-radius: 12px;
+    }
+
+    .video-pip-local {
+        width: 38%;
+        right: 4px;
+        bottom: 4px;
+        border-radius: 8px;
+    }
+
+    .video-pip-status {
+        font-size: 0.6rem;
+    }
+
+    .video-pip-encerrar {
+        width: 26px;
+        height: 26px;
+        font-size: 0.8rem;
+        top: 6px;
+        right: 6px;
+    }
+}
