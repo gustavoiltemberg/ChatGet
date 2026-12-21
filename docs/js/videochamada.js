@@ -221,7 +221,6 @@ const VideoChamada = (() => {
         statusEl.textContent = `Ligando para ${alvo.name}...`;
         btnEncerrar.style.display = 'inline-block';
 
-        // ✅ getUserMedia como PRIMEIRA instrução assíncrona no clique
         try {
             localStream = await navigator.mediaDevices.getUserMedia({ video: true, audio: true });
             videoLocal.srcObject = localStream;
@@ -235,7 +234,6 @@ const VideoChamada = (() => {
             } else {
                 statusEl.textContent = 'Erro ao acessar câmera/microfone.';
             }
-            // ✅ Limpa estado para permitir nova tentativa
             salaAtual = null;
             alvoAtual = null;
             overlay.querySelector('#video-adversarios').style.display = 'block';
@@ -287,11 +285,11 @@ const VideoChamada = (() => {
         });
     }
 
-    // ---------- RECEBER CHAMADA ----------
+    // ---------- RECEBER CHAMADA (com filtro de tempo) ----------
     function escutarConvites() {
         if (!db || !meuUser?.id) return;
         import("https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js").then((fs) => {
-            const { collection, query, where, onSnapshot } = fs;
+            const { collection, query, where, onSnapshot, deleteDoc } = fs;
             if (unsubConvites) unsubConvites();
 
             const q = query(
@@ -301,9 +299,22 @@ const VideoChamada = (() => {
             );
 
             unsubConvites = onSnapshot(q, (snap) => {
+                const agora = Date.now();
+                const LIMITE_MS = 60 * 1000; // ✅ ignora chamadas com mais de 60s
+
                 snap.docChanges().forEach((change) => {
                     if (change.type === 'added') {
                         const chamada = { id: change.doc.id, ...change.doc.data() };
+
+                        // ✅ Ignora chamadas antigas (presas no Firestore)
+                        if (chamada.criadaEm && (agora - chamada.criadaEm) > LIMITE_MS) {
+                            deleteDoc(change.doc.ref).catch(() => {});
+                            return;
+                        }
+
+                        // ✅ Ignora se já estiver em uma chamada
+                        if (salaAtual) return;
+
                         if (!overlay.classList.contains('show')) {
                             abrir();
                         }
@@ -313,7 +324,6 @@ const VideoChamada = (() => {
                         btnAtender.style.display = 'inline-block';
                         btnRecusar.style.display = 'inline-block';
                         btnEncerrar.style.display = 'none';
-                        // ✅ Esconde os botões de chamada ativa enquanto não atende
                         btnMutar.style.display = 'none';
                         btnCamera.style.display = 'none';
                     }
@@ -326,7 +336,6 @@ const VideoChamada = (() => {
     async function atenderChamada() {
         if (!salaAtual) return;
 
-        // ✅ getUserMedia como PRIMEIRA instrução assíncrona no clique
         try {
             localStream = await navigator.mediaDevices.getUserMedia({ video: true, audio: true });
             videoLocal.srcObject = localStream;
@@ -340,7 +349,6 @@ const VideoChamada = (() => {
             } else {
                 statusEl.textContent = 'Erro ao acessar câmera/microfone.';
             }
-            // ✅ Limpa estado para permitir nova tentativa
             salaAtual = null;
             alvoAtual = null;
             btnAtender.style.display = 'none';
@@ -354,6 +362,7 @@ const VideoChamada = (() => {
         import("https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js").then((fs) => {
             const { doc, getDoc, updateDoc, onSnapshot } = fs;
             getDoc(doc(db, "chamadas", salaAtual)).then(async (snap) => {
+                if (!snap.exists()) return;
                 const data = snap.data();
                 await peerConnection.setRemoteDescription(new RTCSessionDescription(data.offer));
                 const answer = await peerConnection.createAnswer();
@@ -390,7 +399,7 @@ const VideoChamada = (() => {
     function recusarChamada() {
         if (!salaAtual) return;
         import("https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js").then((fs) => {
-            fs.updateDoc(fs.doc(db, "chamadas", salaAtual), { status: 'recusada' });
+            fs.updateDoc(fs.doc(db, "chamadas", salaAtual), { status: 'recusada' }).catch(() => {});
         });
         encerrarChamada();
     }
