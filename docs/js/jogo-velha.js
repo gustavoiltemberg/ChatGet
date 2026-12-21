@@ -99,7 +99,7 @@ const JogoVelha = (() => {
                 </div>
 
                 <div class="velha-modos">
-                    <button type="button" class="velha-modo ativo" data-modo="pvp-online">👥 2 Jogadores (Online)</button>
+                    <button type="button" class="velha-modo ativo" data-modo="pvp-online">👥 Online</button>
                     <button type="button" class="velha-modo" data-modo="cpu">🤖 vs CPU</button>
                 </div>
 
