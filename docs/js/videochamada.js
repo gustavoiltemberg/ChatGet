@@ -128,6 +128,7 @@ const VideoChamada = (() => {
         // ✅ Clique fora: minimiza se chamada ativa; senão fecha
         overlay.addEventListener('click', (e) => {
             if (e.target !== overlay) return;
+            e.stopPropagation(); // ✅ impede borbulhamento
             if (peerConnection && salaAtual) {
                 entrarModoPip();
             } else {
@@ -284,6 +285,11 @@ const VideoChamada = (() => {
         // Transfere os streams para os vídeos do PiP
         if (pipVideo) pipVideo.srcObject = remoteStream || videoRemoto.srcObject || null;
         if (pipVideoLocal) pipVideoLocal.srcObject = localStream || videoLocal.srcObject || null;
+
+        // ✅ Limpa os srcObject do modal (SEM parar os tracks!)
+        // Evita que o navegador libere a câmera quando o modal fica display:none
+        if (videoRemoto) videoRemoto.srcObject = null;
+        if (videoLocal) videoLocal.srcObject = null;
 
         // Esconde o modal e mostra o PiP
         overlay.classList.remove('show');
