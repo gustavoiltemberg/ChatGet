@@ -1,17 +1,6 @@
 // ============================================================
-// JOGO DA VELHA (ONLINE PvP via Firestore) + CPU local
+// JOGO DA VELHA (Online PvP via Firestore) + CPU local
 // ============================================================
-// Fluxo Online:
-//   - Escolher adversário
-//   - Escolher X ou O para si
-//   - Adversário aceita e entra como o outro símbolo
-//   - A cada rodada, o início alterna entre X e O (fixo: X→O→X→O...)
-//     independente de quem ganhou/empatou
-//
-// Modo CPU:
-//   - X (humano) e O (CPU) alternam quem começa a cada rodada
-// ============================================================
-
 const JogoVelha = (() => {
     // ---------- ESTADO ----------
     let tabuleiro = Array(9).fill(null);
@@ -40,6 +29,8 @@ const JogoVelha = (() => {
     // CPU — alternância de início
     let proximoInicioCPU = 'X';
 
+    const FIRESTORE_URL = "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
+
     const LINHAS = [
         [0, 1, 2], [3, 4, 5], [6, 7, 8],
         [0, 3, 6], [1, 4, 7], [2, 5, 8],
@@ -49,7 +40,8 @@ const JogoVelha = (() => {
     // ---------- SONS ----------
     function tocarSom(nome) {
         try {
-            if (window.somAtivo === false) return;
+            const btnSom = document.getElementById('btn-som');
+            if (btnSom && btnSom.classList.contains('muted')) return;
             const audio = new Audio(`./sounds/${nome}.mp3`);
             audio.volume = 0.5;
             audio.play().catch(() => {});
@@ -209,7 +201,6 @@ const JogoVelha = (() => {
                 atualizarPlacar();
 
                 if (modo === 'cpu') {
-                    // ✅ Reseta a alternância ao entrar no modo CPU
                     proximoInicioCPU = 'X';
                     novaRodadaLocal();
                 } else {
@@ -258,23 +249,28 @@ const JogoVelha = (() => {
 
     function escutarConvites() {
         if (!db || !meuUser?.id) return;
-        import("https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js").then((fs) => {
+        import(FIRESTORE_URL).then((fs) => {
             const { collection, query, where, onSnapshot, deleteDoc } = fs;
             if (unsubConvites) unsubConvites();
-
             const q = query(
                 collection(db, "velha_partidas"),
-                where("jogadorAlvoId", "==", meuUser.id),
-                where("status", "==", "aguardando")
+                where("jogadorAlvoId", "==", meuUser.id)
             );
-
             unsubConvites = onSnapshot(q, (snap) => {
+                const agora = Date.now();
+                const LIMITE_MS = 2 * 60 * 1000;
                 snap.docChanges().forEach((change) => {
                     if (change.type === 'added') {
                         const sala = { id: change.doc.id, ...change.doc.data() };
+                        if (sala.status !== 'aguardando') return;
+                        if (sala.criadaEm && (agora - sala.criadaEm) > LIMITE_MS) {
+                            deleteDoc(change.doc.ref).catch(() => {});
+                            return;
+                        }
                         const simboloDesafiante = sala.jogadorX ? 'X' : 'O';
+                        const desafianteNome = sala.jogadorXNome || sala.jogadorONome || 'Alguém';
                         const aceitar = confirm(
-                            `${sala.jogadorXNome || sala.jogadorONome} te desafiou para o Jogo da Velha como ${simboloDesafiante}! Aceitar?`
+                            `${desafianteNome} te desafiou para o Jogo da Velha como ${simboloDesafiante}! Aceitar?`
                         );
                         if (aceitar) {
                             entrarNaSala(sala.id);
@@ -283,19 +279,19 @@ const JogoVelha = (() => {
                         }
                     }
                 });
+            }, (err) => {
+                console.error('[JogoVelha] erro ao escutar convites:', err);
             });
-        }).catch(() => {});
+        }).catch((err) => console.error('[JogoVelha] erro import escutarConvites:', err));
     }
 
     // ---------- LISTA DE ADVERSÁRIOS ONLINE ----------
     function carregarAdversarios() {
         if (!db || !meuUser?.id) return;
         const lista = overlay.querySelector('#velha-adversarios-lista');
-        lista.innerHTML = '<div class="velha-adversarios-vazio">Carregando...</div>';
-
-        import("https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js").then((fs) => {
+        lista.innerHTML = 'Carregando...';
+        import(FIRESTORE_URL).then((fs) => {
             const { collection, query, onSnapshot } = fs;
-
             if (window.__unsubVelhaAdv) { try { window.__unsubVelhaAdv(); } catch (_) {} }
             const q = query(collection(db, "usuarios_online"));
             window.__unsubVelhaAdv = onSnapshot(q, (snap) => {
@@ -309,26 +305,21 @@ const JogoVelha = (() => {
                     if (d.id === meuUser.id) return;
                     adversarios.push({ id: d.id, ...u });
                 });
-
                 lista.innerHTML = '';
                 if (adversarios.length === 0) {
-                    lista.innerHTML = '<div class="velha-adversarios-vazio">Nenhum outro usuário online.</div>';
+                    lista.innerHTML = 'Nenhum outro usuário online.';
                     return;
                 }
-
                 adversarios.sort((a, b) => (a.name || '').localeCompare(b.name || ''));
-
                 adversarios.forEach((u) => {
                     const btn = document.createElement('button');
                     btn.type = 'button';
                     btn.className = 'velha-adversario-btn';
                     btn.dataset.uid = u.id;
                     btn.textContent = (u.name || 'Anônimo').charAt(0).toUpperCase() + (u.name || '').slice(1);
-
                     if (adversarioSelecionado && adversarioSelecionado.id === u.id) {
                         btn.classList.add('selecionado');
                     }
-
                     btn.addEventListener('click', () => {
                         adversarioSelecionado = { id: u.id, name: u.name };
                         lista.querySelectorAll('.velha-adversario-btn').forEach(b => b.classList.remove('selecionado'));
@@ -336,7 +327,6 @@ const JogoVelha = (() => {
                         overlay.querySelector('#velha-escolha').style.display = 'flex';
                         atualizarStatus(`Desafiar ${btn.textContent} — escolha X ou O`);
                     });
-
                     lista.appendChild(btn);
                 });
             });
@@ -348,19 +338,16 @@ const JogoVelha = (() => {
         if (!overlay) criarOverlay();
         overlay.classList.add('show');
         document.body.style.overflow = 'hidden';
-
         if (!db || !meuUser?.id) {
             overlay.querySelector('#velha-status').textContent = 'Faça login para jogar';
             return;
         }
-
         sairDaSalaOnline();
         limparTabuleiro();
         escolhaFeita = false;
         adversarioSelecionado = null;
         placar = { X: 0, O: 0, empates: 0 };
         atualizarPlacar();
-
         if (modo === 'pvp-online') {
             overlay.querySelector('#velha-adversarios').style.display = 'block';
             overlay.querySelector('#velha-escolha').style.display = 'none';
@@ -374,7 +361,6 @@ const JogoVelha = (() => {
             overlay.querySelector('#velha-adversarios').style.display = 'none';
             overlay.querySelector('#velha-escolha').style.display = 'none';
             overlay.querySelector('#velha-online-info').style.display = 'none';
-            // ✅ Ao abrir no modo CPU, reseta a alternância
             proximoInicioCPU = 'X';
             novaRodadaLocal();
         }
@@ -392,12 +378,10 @@ const JogoVelha = (() => {
     // ---------- CRIAR DESAFIO DIRETO ----------
     function criarSalaDesafio(alvo, simboloEscolhido) {
         if (!db || !meuUser?.id || !alvo?.id) return;
-        import("https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js").then((fs) => {
+        import(FIRESTORE_URL).then((fs) => {
             const { doc, setDoc, onSnapshot } = fs;
-
             sairDaSalaOnline();
             atualizarStatus('Enviando desafio...');
-
             const salaId = 'sala_' + meuUser.id + '_' + Date.now();
             salaAtual = salaId;
             meuSimbolo = simboloEscolhido;
@@ -405,13 +389,11 @@ const JogoVelha = (() => {
             jogoAtivo = false;
             placar = { X: 0, O: 0, empates: 0 };
             atualizarPlacar();
-
             limparTabuleiro();
             const info = overlay.querySelector('#velha-online-info');
             info.style.display = 'block';
             info.textContent = `Desafio enviado para ${alvo.name}. Aguardando aceite...`;
             atualizarStatus(`Aguardando ${alvo.name} aceitar...`);
-
             const dadosSala = {
                 jogadorX: simboloEscolhido === 'X' ? meuUser.id : null,
                 jogadorXNome: simboloEscolhido === 'X' ? meuUser.name : null,
@@ -421,14 +403,13 @@ const JogoVelha = (() => {
                 jogadorAlvoNome: alvo.name,
                 tabuleiro: Array(9).fill(null),
                 vez: 'X',
-                iniciador: 'X',          // ✅ registra quem começa a rodada
+                iniciador: 'X',
                 status: 'aguardando',
                 vencedor: null,
                 placar: { X: 0, O: 0, empates: 0 },
                 criadaEm: Date.now(),
                 criadaPor: meuUser.id
             };
-
             setDoc(doc(db, "velha_partidas", salaId), dadosSala).then(() => {
                 unsubSala = onSnapshot(doc(db, "velha_partidas", salaId), (snap) => {
                     if (!snap.exists()) {
@@ -439,7 +420,15 @@ const JogoVelha = (() => {
                         return;
                     }
                     aplicarEstadoRemoto(snap.data());
+                }, (err) => {
+                    console.error('[JogoVelha] erro listener sala:', err);
+                    atualizarStatus('Erro ao sincronizar sala: ' + (err.code || err.message));
                 });
+            }).catch((err) => {
+                console.error('[JogoVelha] erro ao salvar sala:', err);
+                atualizarStatus('Erro ao enviar convite: ' + (err.code || err.message));
+                info.textContent = 'Não foi possível enviar o desafio. Verifique sua conexão ou permissões.';
+                salaAtual = null;
             });
         }).catch((err) => console.error('[JogoVelha] erro criar desafio:', err));
     }
@@ -447,16 +436,13 @@ const JogoVelha = (() => {
     // ---------- ACEITAR DESAFIO (entrar na sala) ----------
     function entrarNaSala(salaId) {
         if (!db || !meuUser?.id) return;
-        import("https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js").then((fs) => {
+        import(FIRESTORE_URL).then((fs) => {
             const { doc, getDoc, setDoc, onSnapshot } = fs;
-
             getDoc(doc(db, "velha_partidas", salaId)).then(async (snap) => {
                 if (!snap.exists()) return;
                 const data = snap.data();
-
                 const xOcupado = !!data.jogadorX;
                 const oOcupado = !!data.jogadorO;
-
                 let meuSimboloNaSala;
                 if (xOcupado && !oOcupado) {
                     meuSimboloNaSala = 'O';
@@ -466,12 +452,11 @@ const JogoVelha = (() => {
                     alert('Esta sala já está cheia.');
                     return;
                 }
-
                 const iniciadorSala = data.iniciador || 'X';
                 const atualizacao = {
                     status: 'jogando',
-                    vez: iniciadorSala,       // ✅ primeira rodada: quem é o iniciador
-                    iniciador: iniciadorSala   // ✅ preserva o iniciador
+                    vez: iniciadorSala,
+                    iniciador: iniciadorSala
                 };
                 if (meuSimboloNaSala === 'X') {
                     atualizacao.jogadorX = meuUser.id;
@@ -480,14 +465,11 @@ const JogoVelha = (() => {
                     atualizacao.jogadorO = meuUser.id;
                     atualizacao.jogadorONome = meuUser.name;
                 }
-
                 await setDoc(doc(db, "velha_partidas", salaId), atualizacao, { merge: true });
-
                 salaAtual = salaId;
                 meuSimbolo = meuSimboloNaSala;
                 oponenteNome = meuSimboloNaSala === 'X' ? data.jogadorONome : data.jogadorXNome;
                 jogoAtivo = true;
-
                 if (!overlay) criarOverlay();
                 overlay.classList.add('show');
                 document.body.style.overflow = 'hidden';
@@ -500,16 +482,14 @@ const JogoVelha = (() => {
                 const info = overlay.querySelector('#velha-online-info');
                 info.style.display = 'block';
                 info.textContent = `Você é ${meuSimbolo} — oponente: ${oponenteNome}`;
-
                 limparTabuleiro();
                 atualizarStatus(`Sua vez (${meuSimbolo})`);
-
                 unsubSala = onSnapshot(doc(db, "velha_partidas", salaId), (snap2) => {
                     if (!snap2.exists()) return;
                     aplicarEstadoRemoto(snap2.data());
                 });
-            });
-        }).catch((err) => console.error('[JogoVelha] erro entrar na sala:', err));
+            }).catch((err) => console.error('[JogoVelha] erro ao entrar na sala:', err));
+        }).catch((err) => console.error('[JogoVelha] erro import entrarNaSala:', err));
     }
 
     // ---------- SINCRONIZAÇÃO REMOTA ----------
@@ -522,7 +502,6 @@ const JogoVelha = (() => {
             };
             atualizarPlacar();
         }
-
         tabuleiro = data.tabuleiro || Array(9).fill(null);
         celulas.forEach((cel, i) => {
             const val = tabuleiro[i];
@@ -532,30 +511,24 @@ const JogoVelha = (() => {
             cel.classList.remove('velha-win');
             cel.disabled = !!val || data.status !== 'jogando' || data.vez !== meuSimbolo;
         });
-
         if (data.jogadorXNome && data.jogadorONome) {
             oponenteNome = meuSimbolo === 'X' ? data.jogadorONome : data.jogadorXNome;
             const info = overlay.querySelector('#velha-online-info');
             info.textContent = `Você é ${meuSimbolo} — oponente: ${oponenteNome}`;
         }
-
         if (data.status === 'aguardando') {
             atualizarStatus('Aguardando oponente aceitar...');
             jogoAtivo = false;
         } else if (data.status === 'jogando') {
             jogoAtivo = true;
             jogadorAtual = data.vez;
-
             overlay.querySelector('#velha-adversarios').style.display = 'none';
             overlay.querySelector('#velha-escolha').style.display = 'none';
-
             atualizarStatus(data.vez === meuSimbolo ? `Sua vez (${meuSimbolo})` : `Vez do oponente (${data.vez})`);
         } else if (data.status === 'finalizada') {
             jogoAtivo = false;
-
             overlay.querySelector('#velha-adversarios').style.display = 'none';
             overlay.querySelector('#velha-escolha').style.display = 'none';
-
             if (data.vencedor === 'empate') {
                 atualizarStatus('🤝 Empate!');
             } else {
@@ -580,7 +553,7 @@ const JogoVelha = (() => {
     function sairDaSalaOnline() {
         if (unsubSala) { try { unsubSala(); } catch (_) {} unsubSala = null; }
         if (salaAtual && db) {
-            import("https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js").then((fs) => {
+            import(FIRESTORE_URL).then((fs) => {
                 const { doc, updateDoc } = fs;
                 updateDoc(doc(db, "velha_partidas", salaAtual), {
                     status: 'encerrada'
@@ -609,14 +582,9 @@ const JogoVelha = (() => {
     function novaRodadaLocal() {
         limparTabuleiro();
         jogoAtivo = true;
-        jogadorAtual = proximoInicioCPU; // ✅ usa o próximo iniciante (alternado)
-
-        // Alterna para a próxima rodada
+        jogadorAtual = proximoInicioCPU;
         proximoInicioCPU = proximoInicioCPU === 'X' ? 'O' : 'X';
-
         atualizarStatus();
-
-        // Se a CPU começar (O), dispara a jogada dela
         if (jogadorAtual === 'O' && modo === 'cpu') {
             setTimeout(jogadaCPU, 450);
         }
@@ -625,27 +593,20 @@ const JogoVelha = (() => {
     // ---------- RESET ONLINE COM ALTERNÂNCIA X→O FIXA (transação) ----------
     function resetarRodadaOnline() {
         if (!db || !salaAtual) return;
-        import("https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js").then((fs) => {
+        import(FIRESTORE_URL).then((fs) => {
             const { doc, runTransaction } = fs;
             runTransaction(db, async (tx) => {
                 const ref = doc(db, "velha_partidas", salaAtual);
                 const snap = await tx.get(ref);
                 if (!snap.exists()) return;
-
                 const data = snap.data();
-
-                // Só alterna se a rodada estiver finalizada.
-                // Evita reset duplo quando os dois jogadores clicam ao mesmo tempo.
                 if (data.status !== 'finalizada') return;
-
-                // Alternância fixa: X → O → X → O... independente do resultado
                 const iniciadorAnterior = data.iniciador || 'X';
                 const proximoInicio = iniciadorAnterior === 'X' ? 'O' : 'X';
-
                 tx.update(ref, {
                     tabuleiro: Array(9).fill(null),
                     vez: proximoInicio,
-                    iniciador: proximoInicio,   // ✅ registra o novo iniciador
+                    iniciador: proximoInicio,
                     status: 'jogando',
                     vencedor: null
                 });
@@ -655,26 +616,20 @@ const JogoVelha = (() => {
 
     function zerarPlacarOnline() {
         if (!db || !salaAtual) return;
-        import("https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js").then((fs) => {
+        import(FIRESTORE_URL).then((fs) => {
             const { doc, runTransaction } = fs;
             runTransaction(db, async (tx) => {
                 const ref = doc(db, "velha_partidas", salaAtual);
                 const snap = await tx.get(ref);
                 if (!snap.exists()) return;
-
                 const data = snap.data();
-
-                // Só alterna se a rodada estiver finalizada.
                 if (data.status !== 'finalizada') return;
-
-                // Alternância fixa: X → O → X → O...
                 const iniciadorAnterior = data.iniciador || 'X';
                 const proximoInicio = iniciadorAnterior === 'X' ? 'O' : 'X';
-
                 tx.update(ref, {
                     tabuleiro: Array(9).fill(null),
                     vez: proximoInicio,
-                    iniciador: proximoInicio,   // ✅
+                    iniciador: proximoInicio,
                     status: 'jogando',
                     vencedor: null,
                     placar: { X: 0, O: 0, empates: 0 }
@@ -695,16 +650,13 @@ const JogoVelha = (() => {
     function jogar(index) {
         if (!jogoAtivo || tabuleiro[index] !== null) return;
         if (modo === 'pvp-online' && jogadorAtual !== meuSimbolo) return;
-
         tabuleiro[index] = jogadorAtual;
         renderizarCelula(index, jogadorAtual);
         tocarSom('saiu');
-
         const vencedor = verificarVencedor();
         let statusFinal = 'jogando';
         let vencedorFinal = null;
         let vezFinal = jogadorAtual === 'X' ? 'O' : 'X';
-
         if (vencedor) {
             statusFinal = 'finalizada';
             vencedorFinal = vencedor.jogador;
@@ -728,11 +680,9 @@ const JogoVelha = (() => {
             jogadorAtual = vezFinal;
             atualizarStatus();
         }
-
         if (modo === 'pvp-online' && salaAtual && db) {
-            import("https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js").then((fs) => {
+            import(FIRESTORE_URL).then((fs) => {
                 const { doc, updateDoc } = fs;
-                // ⚠️ NÃO toca em `iniciador` — ele é a fonte de verdade da alternância
                 updateDoc(doc(db, "velha_partidas", salaAtual), {
                     tabuleiro,
                     vez: vezFinal,
@@ -742,7 +692,6 @@ const JogoVelha = (() => {
                 }).catch(() => {});
             }).catch(() => {});
         }
-
         if (modo === 'cpu' && jogadorAtual === 'O' && jogoAtivo) {
             setTimeout(jogadaCPU, 450);
         }
@@ -794,7 +743,6 @@ const JogoVelha = (() => {
         if (!jogoAtivo) return;
         const vazias = tabuleiro.map((v, i) => (v === null ? i : null)).filter(i => i !== null);
         if (vazias.length === 0) return;
-
         let escolha;
         if (dificuldade === 'facil') {
             escolha = vazias[Math.floor(Math.random() * vazias.length)];
@@ -825,7 +773,6 @@ const JogoVelha = (() => {
         if (vencedor === 'O') return 10 - profundidade;
         if (vencedor === 'X') return profundidade - 10;
         if (estado.every(c => c !== null)) return 0;
-
         if (isMaximizando) {
             let melhor = -Infinity;
             for (let i = 0; i < 9; i++) {
@@ -856,5 +803,4 @@ if (document.readyState === 'loading') {
 } else {
     JogoVelha.init();
 }
-
 window.JogoVelha = JogoVelha;
