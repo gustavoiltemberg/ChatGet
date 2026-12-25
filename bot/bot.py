@@ -32,8 +32,11 @@ LIMITE_SPAM = 5       # Máximo de mensagens permitidas...
 JANELA_SPAM = 5       # ...dentro de 5 segundos
 historico_mensagens = defaultdict(list)
 
+# UID oficial do Administrador (mesmo das regras do Firestore)
+UID_ADMIN_OFICIAL = "J7YAEyln6ENA8v5IqYjkshznFyj2"
 
-# ================= FUNÇÕES DO BOT =================
+
+# ================= FUNÇÕES AUXILIARES E DO BOT =================
 def enviar_mensagem_bot(texto):
     """Envia uma mensagem no chat usando o identificador oficial do Bot."""
     db.collection("mensagens").add({
@@ -46,10 +49,26 @@ def enviar_mensagem_bot(texto):
     })
 
 
+# ✅ NOVO: Consulta o cargo real direto no banco de dados (impede falsificação via console)
+def verificar_permissoes_reais(uid, nome_usuario):
+    nome_limpo = nome_usuario.strip().lower()
+    if uid == UID_ADMIN_OFICIAL or nome_limpo == "admin":
+        return True, True  # (is_admin, eh_equipe)
+
+    cargo_snap = db.collection("cargos").document(nome_limpo).get()
+    if cargo_snap.exists:
+        dados_cargo = cargo_snap.to_dict()
+        is_adm = dados_cargo.get("isAdmin") is True
+        is_mod = dados_cargo.get("isModerator") is True
+        return is_adm, (is_adm or is_mod)
+
+    return False, False
+
+
 def banir_usuario(nome_usuario, motivo):
     """Adiciona o usuário na coleção 'banidos' do seu chat."""
     nome_limpo = nome_usuario.strip().lower()
-    if nome_limpo == "admin":
+    if nome_limpo in ("admin", "bot", "sistema"):
         return
 
     db.collection("banidos").document(nome_limpo).set({"banido": True})
@@ -103,11 +122,24 @@ def excluir_usuario_definitivo(nome_usuario):
         enviar_mensagem_bot(f"❌ Erro ao excluir usuário: {e}")
 
 
+# ✅ MODIFICADO: Limpeza rápida em lotes (batch)
 def limpar_chat():
-    """Apaga todas as mensagens da coleção 'mensagens'."""
-    docs = db.collection("mensagens").stream()
+    """Apaga todas as mensagens da coleção 'mensagens' usando batch."""
+    docs = list(db.collection("mensagens").stream())
+    batch = db.batch()
+    contador = 0
+
     for doc in docs:
-        doc.reference.delete()
+        batch.delete(doc.reference)
+        contador += 1
+        if contador >= 450:
+            batch.commit()
+            batch = db.batch()
+            contador = 0
+
+    if contador > 0:
+        batch.commit()
+
     enviar_mensagem_bot("🧹 O chat foi limpo pela moderação.")
 
 
@@ -135,20 +167,24 @@ def processar_mensagem(doc_snap):
     if dados.get("isSystem") or dados.get("userId") == "bot-python":
         return
 
-    # Blindagem definitiva: expulsa impostores que tentarem usar o nome "Bot"
-    if dados.get("userName", "").strip().lower() == "bot":
+    uid_remetente = dados.get("userId", "")
+    autor = dados.get("userName", "Anônimo")
+
+    # ✅ MODIFICADO: Blindagem definitiva que descobre e bane a conta real do impostor
+    if autor.strip().lower() in ("bot", "sistema"):
         doc_snap.reference.delete()
-        banir_usuario("bot", "Tentativa de se passar pelo Bot oficial")
+        if uid_remetente:
+            online_snap = db.collection("usuarios_online").document(uid_remetente).get()
+            if online_snap.exists and online_snap.to_dict().get("name"):
+                nome_real = online_snap.to_dict().get("name")
+                banir_usuario(nome_real, "Tentativa de se passar pelo Bot/Sistema oficial")
         return
 
-    autor = dados.get("userName", "Anônimo")
     texto = dados.get("content", "").strip()
     texto_minusculo = texto.lower()
 
-    # Verifica permissões (Admin ou Moderador)
-    is_admin = (autor.lower() == "admin")
-    is_mod = (dados.get("isModerator") is True)
-    eh_equipe = is_admin or is_mod
+    # ✅ MODIFICADO: Verifica permissões diretamente no Firestore
+    is_admin, eh_equipe = verificar_permissoes_reais(uid_remetente, autor)
 
     # 1. MODERAÇÃO AUTOMÁTICA (apenas para usuários comuns)
     if not eh_equipe:
