@@ -1,6 +1,8 @@
 // ============================================================
 // JOGO DA VELHA (Online PvP via Firestore) + CPU local
 // + PiP arrastável (estilo Damas)
+// + Notificações de encerramento, reset com voto mútuo,
+//   placar sincronizado
 // ============================================================
 const JogoVelha = (() => {
     // ---------- ESTADO ----------
@@ -32,6 +34,10 @@ const JogoVelha = (() => {
 
     // PiP
     let modoPipVelha = false;
+
+    // ✅ Voto de reset (mútuo)
+    let resetVotoLocal = false;
+    let resetVotoOponente = false;
 
     const FIRESTORE_URL = "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
 
@@ -170,7 +176,7 @@ const JogoVelha = (() => {
             entrarModoPipVelha();
         });
 
-        // ✅ Clique fora: SEMPRE minimiza para PiP (nunca fecha sozinho)
+        // Clique fora: SEMPRE minimiza para PiP
         overlay.addEventListener('click', (e) => {
             if (e.target !== overlay) return;
             e.stopPropagation();
@@ -181,21 +187,33 @@ const JogoVelha = (() => {
             cel.addEventListener('click', () => jogar(parseInt(cel.dataset.index, 10)));
         });
 
-        overlay.querySelector('#velha-reset').addEventListener('click', () => {
-            tocarSom('entrou');
+        // ✅ Reiniciar Rodada — voto mútuo no online
+        overlay.querySelector('#velha-reset').addEventListener('click', async () => {
             if (modo === 'pvp-online' && salaAtual) {
-                resetarRodadaOnline();
+                if (jogoAtivo) {
+                    atualizarStatus('Termine a rodada atual antes de reiniciar.');
+                    return;
+                }
+                if (resetVotoLocal) return; // já votei
+                resetVotoLocal = true;
+                tocarSom('entrou');
+                atualizarBotaoReset();
+                await votarResetOnline();
             } else {
+                tocarSom('entrou');
                 novaRodadaLocal();
             }
         });
 
-        overlay.querySelector('#velha-zerar').addEventListener('click', () => {
-            placar = { X: 0, O: 0, empates: 0 };
-            atualizarPlacar();
+        // ✅ Zerar Placar — online zera simultaneamente
+        overlay.querySelector('#velha-zerar').addEventListener('click', async () => {
             if (modo === 'pvp-online' && salaAtual) {
-                zerarPlacarOnline();
+                tocarSom('entrou');
+                await zerarPlacarOnline();
             } else {
+                tocarSom('entrou');
+                placar = { X: 0, O: 0, empates: 0 };
+                atualizarPlacar();
                 novaRodadaLocal();
             }
         });
@@ -219,7 +237,10 @@ const JogoVelha = (() => {
                 escolhaFeita = false;
                 adversarioSelecionado = null;
                 placar = { X: 0, O: 0, empates: 0 };
+                resetVotoLocal = false;
+                resetVotoOponente = false;
                 atualizarPlacar();
+                atualizarBotaoReset();
 
                 if (modo === 'cpu') {
                     proximoInicioCPU = 'X';
@@ -417,14 +438,12 @@ const JogoVelha = (() => {
         } catch (_) {}
     }
 
-    // Renderiza o mini-tabuleiro e status dentro do PiP
     function renderizarPip() {
         const pip = document.getElementById('velha-pip');
         const pipBoard = document.getElementById('velha-pip-board');
         const pipStatus = document.getElementById('velha-pip-status');
         if (!pip || !pipBoard) return;
 
-        // Tabuleiro mini
         pipBoard.innerHTML = '';
         for (let i = 0; i < 9; i++) {
             const cell = document.createElement('div');
@@ -445,7 +464,6 @@ const JogoVelha = (() => {
             pipBoard.appendChild(cell);
         }
 
-        // Status — cobre TODOS os estados, inclusive "nada selecionado"
         let texto = '';
         let minhaVez = false;
 
@@ -461,7 +479,6 @@ const JogoVelha = (() => {
                     : `⏳ Vez de ${oponenteNome || 'oponente'}`;
             }
         } else {
-            // CPU
             if (!jogoAtivo) {
                 texto = 'Rodada encerrada';
             } else {
@@ -470,7 +487,6 @@ const JogoVelha = (() => {
             }
         }
 
-        // Jogo finalizado sobrescreve
         if (!jogoAtivo && tabuleiro.some(c => c !== null)) {
             const v = verificarVencedor();
             if (v) texto = `🏆 ${v.jogador} venceu!`;
@@ -589,7 +605,10 @@ const JogoVelha = (() => {
         escolhaFeita = false;
         adversarioSelecionado = null;
         placar = { X: 0, O: 0, empates: 0 };
+        resetVotoLocal = false;
+        resetVotoOponente = false;
         atualizarPlacar();
+        atualizarBotaoReset();
         if (modo === 'pvp-online') {
             overlay.querySelector('#velha-adversarios').style.display = 'block';
             overlay.querySelector('#velha-escolha').style.display = 'none';
@@ -618,6 +637,8 @@ const JogoVelha = (() => {
         if (pip) pip.classList.remove('show');
         modoPipVelha = false;
         document.body.style.overflow = '';
+        resetVotoLocal = false;
+        resetVotoOponente = false;
     }
 
     // ---------- CRIAR DESAFIO DIRETO ----------
@@ -633,7 +654,10 @@ const JogoVelha = (() => {
             oponenteNome = alvo.name;
             jogoAtivo = false;
             placar = { X: 0, O: 0, empates: 0 };
+            resetVotoLocal = false;
+            resetVotoOponente = false;
             atualizarPlacar();
+            atualizarBotaoReset();
             limparTabuleiro();
             const info = overlay.querySelector('#velha-online-info');
             info.style.display = 'block';
@@ -652,6 +676,7 @@ const JogoVelha = (() => {
                 status: 'aguardando',
                 vencedor: null,
                 placar: { X: 0, O: 0, empates: 0 },
+                resetVotos: {},
                 criadaEm: Date.now(),
                 criadaPor: meuUser.id
             };
@@ -659,7 +684,7 @@ const JogoVelha = (() => {
                 unsubSala = onSnapshot(doc(db, "velha_partidas", salaId), (snap) => {
                     if (!snap.exists()) {
                         if (salaAtual === salaId) {
-                            sairDaSalaOnline();
+                            sairDaSalaOnline(true);
                             voltarParaAdversarios('Desafio recusado ou expirado.');
                         }
                         return;
@@ -701,7 +726,8 @@ const JogoVelha = (() => {
                 const atualizacao = {
                     status: 'jogando',
                     vez: iniciadorSala,
-                    iniciador: iniciadorSala
+                    iniciador: iniciadorSala,
+                    resetVotos: {}
                 };
                 if (meuSimboloNaSala === 'X') {
                     atualizacao.jogadorX = meuUser.id;
@@ -715,6 +741,9 @@ const JogoVelha = (() => {
                 meuSimbolo = meuSimboloNaSala;
                 oponenteNome = meuSimboloNaSala === 'X' ? data.jogadorONome : data.jogadorXNome;
                 jogoAtivo = true;
+                resetVotoLocal = false;
+                resetVotoOponente = false;
+                atualizarBotaoReset();
                 if (!overlay) criarOverlay();
                 overlay.classList.add('show');
                 document.body.style.overflow = 'hidden';
@@ -747,6 +776,16 @@ const JogoVelha = (() => {
             };
             atualizarPlacar();
         }
+
+        // ✅ Sincroniza votos de reset
+        if (data.resetVotos !== undefined) {
+            const jogadores = [data.jogadorX, data.jogadorO].filter(Boolean);
+            const oponenteId = jogadores.find(id => id !== meuUser?.id);
+            resetVotoOponente = !!(oponenteId && data.resetVotos[oponenteId]);
+            resetVotoLocal = !!(meuUser?.id && data.resetVotos[meuUser.id]);
+            atualizarBotaoReset();
+        }
+
         tabuleiro = data.tabuleiro || Array(9).fill(null);
         celulas.forEach((cel, i) => {
             const val = tabuleiro[i];
@@ -767,11 +806,17 @@ const JogoVelha = (() => {
         } else if (data.status === 'jogando') {
             jogoAtivo = true;
             jogadorAtual = data.vez;
+            resetVotoLocal = false;
+            resetVotoOponente = false;
+            atualizarBotaoReset();
             overlay.querySelector('#velha-adversarios').style.display = 'none';
             overlay.querySelector('#velha-escolha').style.display = 'none';
             atualizarStatus(data.vez === meuSimbolo ? `Sua vez (${meuSimbolo})` : `Vez do oponente (${data.vez})`);
         } else if (data.status === 'finalizada') {
             jogoAtivo = false;
+            resetVotoLocal = false;
+            resetVotoOponente = false;
+            atualizarBotaoReset();
             overlay.querySelector('#velha-adversarios').style.display = 'none';
             overlay.querySelector('#velha-escolha').style.display = 'none';
             if (data.vencedor === 'empate') {
@@ -789,26 +834,34 @@ const JogoVelha = (() => {
         } else if (data.status === 'encerrada') {
             jogoAtivo = false;
             if (salaAtual) {
-                sairDaSalaOnline();
-                voltarParaAdversarios('A sala foi encerrada.');
+                tocarSom('saiu');
+                const quemEncerrou = data.encerradaPor || 'O oponente';
+                sairDaSalaOnline(true);
+                voltarParaAdversarios(`${quemEncerrou} encerrou a partida.`);
             }
         }
         if (modoPipVelha) renderizarPip();
     }
 
-    function sairDaSalaOnline() {
+    function sairDaSalaOnline(silencioso = false) {
         if (unsubSala) { try { unsubSala(); } catch (_) {} unsubSala = null; }
-        if (salaAtual && db) {
+        if (salaAtual && db && !silencioso) {
             import(FIRESTORE_URL).then((fs) => {
                 const { doc, updateDoc } = fs;
                 updateDoc(doc(db, "velha_partidas", salaAtual), {
-                    status: 'encerrada'
+                    status: 'encerrada',
+                    encerradaPor: meuUser?.name || 'Alguém',
+                    encerradaEm: Date.now(),
+                    resetVotos: {}
                 }).catch(() => {});
             }).catch(() => {});
         }
         salaAtual = null;
         meuSimbolo = null;
         oponenteNome = null;
+        resetVotoLocal = false;
+        resetVotoOponente = false;
+        if (overlay) atualizarBotaoReset();
     }
 
     function voltarParaAdversarios(mensagem) {
@@ -816,11 +869,14 @@ const JogoVelha = (() => {
         jogoAtivo = false;
         escolhaFeita = false;
         adversarioSelecionado = null;
+        resetVotoLocal = false;
+        resetVotoOponente = false;
+        atualizarBotaoReset();
         overlay.querySelector('#velha-adversarios').style.display = 'block';
         overlay.querySelector('#velha-escolha').style.display = 'none';
         overlay.querySelector('#velha-online-info').style.display = 'block';
         overlay.querySelector('#velha-online-info').textContent = mensagem || 'Escolha um usuário online para desafiá-lo.';
-        atualizarStatus(mensagem ? 'Escolha um adversário novamente' : 'Escolha um adversário');
+        atualizarStatus(mensagem ? mensagem : 'Escolha um adversário');
         carregarAdversarios();
         if (modoPipVelha) renderizarPip();
     }
@@ -831,6 +887,9 @@ const JogoVelha = (() => {
         jogoAtivo = true;
         jogadorAtual = proximoInicioCPU;
         proximoInicioCPU = proximoInicioCPU === 'X' ? 'O' : 'X';
+        resetVotoLocal = false;
+        resetVotoOponente = false;
+        atualizarBotaoReset();
         atualizarStatus();
         if (jogadorAtual === 'O' && modo === 'cpu') {
             setTimeout(jogadaCPU, 450);
@@ -838,51 +897,62 @@ const JogoVelha = (() => {
         if (modoPipVelha) renderizarPip();
     }
 
-    // ---------- RESET ONLINE COM ALTERNÂNCIA X→O FIXA (transação) ----------
-    function resetarRodadaOnline() {
-        if (!db || !salaAtual) return;
-        import(FIRESTORE_URL).then((fs) => {
+    // ---------- VOTO DE RESET ONLINE (transação) ----------
+    function votarResetOnline() {
+        if (!db || !salaAtual || !meuUser?.id) return Promise.resolve();
+        return import(FIRESTORE_URL).then((fs) => {
             const { doc, runTransaction } = fs;
-            runTransaction(db, async (tx) => {
+            return runTransaction(db, async (tx) => {
                 const ref = doc(db, "velha_partidas", salaAtual);
                 const snap = await tx.get(ref);
                 if (!snap.exists()) return;
                 const data = snap.data();
                 if (data.status !== 'finalizada') return;
-                const iniciadorAnterior = data.iniciador || 'X';
-                const proximoInicio = iniciadorAnterior === 'X' ? 'O' : 'X';
-                tx.update(ref, {
-                    tabuleiro: Array(9).fill(null),
-                    vez: proximoInicio,
-                    iniciador: proximoInicio,
-                    status: 'jogando',
-                    vencedor: null
-                });
-            }).catch(() => {});
+
+                const votos = { ...(data.resetVotos || {}) };
+                votos[meuUser.id] = true;
+
+                const jogadores = [data.jogadorX, data.jogadorO].filter(Boolean);
+                const todosVotaram = jogadores.length === 2 && jogadores.every(id => votos[id]);
+
+                if (todosVotaram) {
+                    const iniciadorAnterior = data.iniciador || 'X';
+                    const proximoInicio = iniciadorAnterior === 'X' ? 'O' : 'X';
+                    tx.update(ref, {
+                        tabuleiro: Array(9).fill(null),
+                        vez: proximoInicio,
+                        iniciador: proximoInicio,
+                        status: 'jogando',
+                        vencedor: null,
+                        resetVotos: {},
+                        ultimoResetPor: meuUser?.name || null,
+                        ultimoResetEm: Date.now()
+                    });
+                } else {
+                    tx.update(ref, { resetVotos: votos });
+                }
+            }).catch((err) => {
+                console.error('[JogoVelha] erro votar reset:', err);
+                resetVotoLocal = false;
+                atualizarBotaoReset();
+            });
         }).catch(() => {});
     }
 
     function zerarPlacarOnline() {
-        if (!db || !salaAtual) return;
-        import(FIRESTORE_URL).then((fs) => {
+        if (!db || !salaAtual) return Promise.resolve();
+        return import(FIRESTORE_URL).then((fs) => {
             const { doc, runTransaction } = fs;
-            runTransaction(db, async (tx) => {
+            return runTransaction(db, async (tx) => {
                 const ref = doc(db, "velha_partidas", salaAtual);
                 const snap = await tx.get(ref);
                 if (!snap.exists()) return;
-                const data = snap.data();
-                if (data.status !== 'finalizada') return;
-                const iniciadorAnterior = data.iniciador || 'X';
-                const proximoInicio = iniciadorAnterior === 'X' ? 'O' : 'X';
                 tx.update(ref, {
-                    tabuleiro: Array(9).fill(null),
-                    vez: proximoInicio,
-                    iniciador: proximoInicio,
-                    status: 'jogando',
-                    vencedor: null,
                     placar: { X: 0, O: 0, empates: 0 }
                 });
-            }).catch(() => {});
+            }).catch((err) => {
+                console.error('[JogoVelha] erro zerar placar:', err);
+            });
         }).catch(() => {});
     }
 
@@ -937,7 +1007,8 @@ const JogoVelha = (() => {
                     vez: vezFinal,
                     status: statusFinal,
                     vencedor: vencedorFinal,
-                    placar
+                    placar,
+                    resetVotos: {}
                 }).catch(() => {});
             }).catch(() => {});
         }
@@ -986,6 +1057,45 @@ const JogoVelha = (() => {
         overlay.querySelector('#velha-score-x').textContent = placar.X;
         overlay.querySelector('#velha-score-o').textContent = placar.O;
         overlay.querySelector('#velha-score-empate').textContent = placar.empates;
+    }
+
+    // ✅ Reflete estado dos votos no botão Reiniciar Rodada
+    function atualizarBotaoReset() {
+        const btn = overlay?.querySelector('#velha-reset');
+        if (!btn) return;
+
+        // CPU: sempre habilitado (reinicia direto)
+        if (modo !== 'pvp-online') {
+            btn.disabled = false;
+            btn.classList.remove('aguardando', 'voto-oponente');
+            btn.textContent = '🔄 Reiniciar Rodada';
+            return;
+        }
+
+        // Online, jogo ativo: desabilitado
+        if (jogoAtivo) {
+            btn.disabled = true;
+            btn.classList.remove('aguardando', 'voto-oponente');
+            btn.textContent = '🔄 Reiniciar Rodada';
+            return;
+        }
+
+        // Online, finalizada:
+        if (resetVotoLocal) {
+            btn.disabled = true;
+            btn.classList.add('aguardando');
+            btn.classList.remove('voto-oponente');
+            btn.textContent = '⏳ Aguardando oponente...';
+        } else if (resetVotoOponente) {
+            btn.disabled = false;
+            btn.classList.remove('aguardando');
+            btn.classList.add('voto-oponente');
+            btn.textContent = '🔄 Oponente quer reiniciar — confirmar?';
+        } else {
+            btn.disabled = false;
+            btn.classList.remove('aguardando', 'voto-oponente');
+            btn.textContent = '🔄 Reiniciar Rodada';
+        }
     }
 
     // ---------- CPU ----------

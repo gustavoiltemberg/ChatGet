@@ -960,3 +960,20 @@ body.green-theme .velha-pip-cell { background: #ffffff; color: #0a2e14; }
         font-size: 0.85rem;
     }
 }
+
+.velha-btn-reset.aguardando {
+    opacity: 0.55;
+    cursor: not-allowed;
+    pointer-events: none;
+}
+
+.velha-btn-reset.voto-oponente {
+    background: #2ecc71;
+    color: #fff;
+    animation: pulse-voto 1.4s ease-in-out infinite;
+}
+
+@keyframes pulse-voto {
+    0%, 100% { box-shadow: 0 0 0 0 rgba(46, 204, 113, 0.7); }
+    50%      { box-shadow: 0 0 0 8px rgba(46, 204, 113, 0); }
+}
