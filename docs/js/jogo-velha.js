@@ -1,11 +1,7 @@
 // ============================================================
 // JOGO DA VELHA (Online PvP via Firestore) + CPU local
 // + PiP arrastável
-// + Notificações, reset com voto mútuo, placar sincronizado
-// + Desistir só após ambos jogarem, Reiniciar só no fim da rodada
-// + Dificuldade habilitada no início e no fim da rodada;
-//   desabilitada após o primeiro movimento (com visual disabled)
-// + Botão Desistir sempre visível (desabilitado quando não pode)
+// + Notificações de encerramento (fechar X, trocar modo, sair/F5)
 // ============================================================
 const JogoVelha = (() => {
     // ---------- ESTADO ----------
@@ -22,12 +18,14 @@ const JogoVelha = (() => {
     // Firebase
     let db = null;
     let meuUser = null;
+    let fsMod = null; // ✅ Cache síncrono das funções do Firestore
     let unsubSala = null;
     let unsubConvites = null;
 
     // Online
     let meuSimbolo = null;
     let salaAtual = null;
+    let statusSalaAtual = null;
     let oponenteNome = null;
     let meuNome = null;
     let escolhaFeita = false;
@@ -56,6 +54,11 @@ const JogoVelha = (() => {
         [0, 4, 8], [2, 4, 6]
     ];
 
+    const formatarNome = (nome) => {
+        if (!nome) return 'Oponente';
+        return nome.charAt(0).toUpperCase() + nome.slice(1).toLowerCase();
+    };
+
     // ---------- SONS ----------
     function tocarSom(nome) {
         try {
@@ -67,7 +70,7 @@ const JogoVelha = (() => {
         } catch (_) {}
     }
 
-    // ✅ NOVO — Toast flutuante (aviso de partida encerrada, etc.)
+    // ---------- TOAST FLUTUANTE ----------
     function mostrarToastVelha(mensagem, tipo = 'info') {
         let toast = document.getElementById('velha-toast');
         if (!toast) {
@@ -84,7 +87,7 @@ const JogoVelha = (() => {
         if (toast._timer) clearTimeout(toast._timer);
         toast._timer = setTimeout(() => {
             toast.classList.remove('show');
-        }, 4000);
+        }, 5000);
     }
 
     // ---------- INICIALIZAÇÃO ----------
@@ -92,6 +95,22 @@ const JogoVelha = (() => {
         injetarBotao();
         criarOverlay();
         criarPip();
+
+        // ✅ Garante aviso ao oponente se fechar/atualizar a página (F5) durante o jogo
+        const aoSairDaPagina = () => {
+            if (salaAtual && db && fsMod) {
+                const { doc, updateDoc } = fsMod;
+                const nomeFormatado = formatarNome(meuUser?.name || meuNome);
+                updateDoc(doc(db, "velha_partidas", salaAtual), {
+                    status: 'encerrada',
+                    encerradaPor: nomeFormatado,
+                    encerradaEm: Date.now(),
+                    resetVotos: {}
+                }).catch(() => {});
+            }
+        };
+        window.addEventListener('pagehide', aoSairDaPagina);
+        window.addEventListener('beforeunload', aoSairDaPagina);
     }
 
     function injetarBotao() {
@@ -201,7 +220,14 @@ const JogoVelha = (() => {
 
         celulas = Array.from(overlay.querySelectorAll('.velha-celula'));
 
-        overlay.querySelector('#velha-close').addEventListener('click', fechar);
+        // ✅ Ao clicar em Fechar (X) durante partida online ativa, confirma e avisa o oponente
+        overlay.querySelector('#velha-close').addEventListener('click', () => {
+            if (salaAtual && (statusSalaAtual === 'jogando' || statusSalaAtual === 'finalizada')) {
+                if (!confirm('Você está em uma partida online. Deseja encerrar e sair?')) return;
+            }
+            fechar();
+        });
+
         overlay.querySelector('#velha-minimize-btn').addEventListener('click', () => {
             entrarModoPipVelha();
         });
@@ -216,7 +242,6 @@ const JogoVelha = (() => {
             cel.addEventListener('click', () => jogar(parseInt(cel.dataset.index, 10)));
         });
 
-        // Reiniciar Rodada — só no fim da rodada (ou antes de iniciar, no CPU)
         overlay.querySelector('#velha-reset').addEventListener('click', async () => {
             if (jogoAtivo && !rodadaFinalizada) return;
 
@@ -233,7 +258,6 @@ const JogoVelha = (() => {
             }
         });
 
-        // Zerar Placar
         overlay.querySelector('#velha-zerar').addEventListener('click', async () => {
             const tudoZero = placar.X === 0 && placar.O === 0 && placar.empates === 0;
             if (tudoZero) return;
@@ -249,7 +273,6 @@ const JogoVelha = (() => {
             }
         });
 
-        // Desistir — só quando ambos já jogaram
         overlay.querySelector('#velha-desistir').addEventListener('click', async () => {
             if (!podeDesistir()) return;
 
@@ -262,11 +285,21 @@ const JogoVelha = (() => {
             }
         });
 
+        // ✅ Ao trocar para modo vs CPU durante partida online, avisa e encerra a sala para o oponente
         overlay.querySelectorAll('.velha-modo').forEach(btn => {
             btn.addEventListener('click', () => {
+                const novoModo = btn.dataset.modo;
+                if (novoModo === modo) return;
+
+                if (salaAtual && (statusSalaAtual === 'jogando' || statusSalaAtual === 'finalizada')) {
+                    if (!confirm('Você está em uma partida online. Trocar para vs CPU encerrará a sala para o oponente. Continuar?')) {
+                        return;
+                    }
+                }
+
                 overlay.querySelectorAll('.velha-modo').forEach(b => b.classList.remove('ativo'));
                 btn.classList.add('ativo');
-                modo = btn.dataset.modo;
+                modo = novoModo;
 
                 overlay.querySelector('#velha-dificuldade').style.display =
                     modo === 'cpu' ? 'flex' : 'none';
@@ -276,7 +309,7 @@ const JogoVelha = (() => {
                 overlay.querySelector('#velha-online-info').style.display =
                     modo === 'pvp-online' ? 'block' : 'none';
 
-                sairDaSalaOnline();
+                sairDaSalaOnline(false);
                 limparTabuleiro();
                 escolhaFeita = false;
                 adversarioSelecionado = null;
@@ -303,18 +336,14 @@ const JogoVelha = (() => {
             });
         });
 
-        // Dificuldade — habilitada no início e no fim da rodada;
-        // bloqueada após o primeiro movimento até o fim da rodada.
         overlay.querySelectorAll('.velha-dif').forEach(btn => {
             btn.addEventListener('click', () => {
-                // Bloqueia se já houve jogada e a rodada ainda está em andamento
                 if (modo === 'cpu' && tabuleiro.some(v => v !== null) && !rodadaFinalizada) return;
 
                 overlay.querySelectorAll('.velha-dif').forEach(b => b.classList.remove('ativo'));
                 btn.classList.add('ativo');
                 dificuldade = btn.dataset.dif;
 
-                // Se a rodada terminou, escolher nova dificuldade já inicia nova rodada
                 if (rodadaFinalizada) {
                     novaRodadaLocal();
                 } else {
@@ -337,7 +366,12 @@ const JogoVelha = (() => {
         });
 
         document.addEventListener('keydown', (e) => {
-            if (e.key === 'Escape' && overlay.classList.contains('show')) fechar();
+            if (e.key === 'Escape' && overlay.classList.contains('show')) {
+                if (salaAtual && (statusSalaAtual === 'jogando' || statusSalaAtual === 'finalizada')) {
+                    if (!confirm('Você está em uma partida online. Deseja encerrar e sair?')) return;
+                }
+                fechar();
+            }
         });
     }
 
@@ -536,7 +570,7 @@ const JogoVelha = (() => {
                 minhaVez = jogadorAtual === meuSimbolo;
                 texto = minhaVez
                     ? `🟢 Sua vez (${meuSimbolo})`
-                    : `⏳ Vez de ${oponenteNome || 'oponente'}`;
+                    : `⏳ Vez de ${formatarNome(oponenteNome)}`;
             }
         } else {
             if (!jogoAtivo) {
@@ -562,12 +596,20 @@ const JogoVelha = (() => {
         db = database;
         meuUser = usuario;
         meuNome = usuario?.name || 'Jogador';
-        escutarConvites();
+
+        import(FIRESTORE_URL).then((fs) => {
+            fsMod = fs;
+            escutarConvites();
+        }).catch((err) => console.error('[JogoVelha] erro ao carregar Firestore:', err));
+    }
+
+    function getFs() {
+        return fsMod ? Promise.resolve(fsMod) : import(FIRESTORE_URL).then((fs) => { fsMod = fs; return fs; });
     }
 
     function escutarConvites() {
         if (!db || !meuUser?.id) return;
-        import(FIRESTORE_URL).then((fs) => {
+        getFs().then((fs) => {
             const { collection, query, where, onSnapshot, deleteDoc } = fs;
             if (unsubConvites) unsubConvites();
             const q = query(
@@ -610,7 +652,7 @@ const JogoVelha = (() => {
                     });
 
                     const simboloDesafiante = sala.jogadorX ? 'X' : 'O';
-                    const desafianteNome = sala.jogadorXNome || sala.jogadorONome || 'Alguém';
+                    const desafianteNome = formatarNome(sala.jogadorXNome || sala.jogadorONome || 'Alguém');
                     const aceitar = confirm(
                         `${desafianteNome} te desafiou para o Jogo da Velha como ${simboloDesafiante}! Aceitar?`
                     );
@@ -631,7 +673,7 @@ const JogoVelha = (() => {
         if (!db || !meuUser?.id) return;
         const lista = overlay.querySelector('#velha-adversarios-lista');
         lista.innerHTML = 'Carregando...';
-        import(FIRESTORE_URL).then((fs) => {
+        getFs().then((fs) => {
             const { collection, query, onSnapshot } = fs;
             if (window.__unsubVelhaAdv) { try { window.__unsubVelhaAdv(); } catch (_) {} }
             const q = query(collection(db, "usuarios_online"));
@@ -657,7 +699,7 @@ const JogoVelha = (() => {
                     btn.type = 'button';
                     btn.className = 'velha-adversario-btn';
                     btn.dataset.uid = u.id;
-                    btn.textContent = (u.name || 'Anônimo').charAt(0).toUpperCase() + (u.name || '').slice(1);
+                    btn.textContent = formatarNome(u.name);
                     if (adversarioSelecionado && adversarioSelecionado.id === u.id) {
                         btn.classList.add('selecionado');
                     }
@@ -683,7 +725,7 @@ const JogoVelha = (() => {
             overlay.querySelector('#velha-status').textContent = 'Faça login para jogar';
             return;
         }
-        sairDaSalaOnline();
+        sairDaSalaOnline(false);
         limparTabuleiro();
         escolhaFeita = false;
         adversarioSelecionado = null;
@@ -701,9 +743,10 @@ const JogoVelha = (() => {
         if (modo === 'pvp-online') {
             overlay.querySelector('#velha-adversarios').style.display = 'block';
             overlay.querySelector('#velha-escolha').style.display = 'none';
-            overlay.querySelector('#velha-online-info').style.display = 'block';
-            overlay.querySelector('#velha-online-info').textContent =
-                'Escolha um usuário online para desafiá-lo.';
+            const info = overlay.querySelector('#velha-online-info');
+            info.style.display = 'block';
+            info.classList.remove('encerrada');
+            info.textContent = 'Escolha um usuário online para desafiá-lo.';
             atualizarStatus('Escolha um adversário');
             carregarAdversarios();
         } else {
@@ -718,7 +761,7 @@ const JogoVelha = (() => {
 
     function fechar() {
         if (!overlay) return;
-        sairDaSalaOnline();
+        sairDaSalaOnline(false);
         if (window.__unsubVelhaAdv) { try { window.__unsubVelhaAdv(); } catch (_) {} window.__unsubVelhaAdv = null; }
         overlay.classList.remove('show');
         const pip = document.getElementById('velha-pip');
@@ -742,12 +785,13 @@ const JogoVelha = (() => {
     // ---------- CRIAR DESAFIO ----------
     function criarSalaDesafio(alvo, simboloEscolhido) {
         if (!db || !meuUser?.id || !alvo?.id) return;
-        import(FIRESTORE_URL).then((fs) => {
+        getFs().then((fs) => {
             const { doc, setDoc, onSnapshot } = fs;
-            sairDaSalaOnline();
+            sairDaSalaOnline(false);
             atualizarStatus('Enviando desafio...');
             const salaId = 'sala_' + meuUser.id + '_' + Date.now();
             salaAtual = salaId;
+            statusSalaAtual = 'aguardando';
             meuSimbolo = simboloEscolhido;
             oponenteNome = alvo.name;
             jogoAtivo = false;
@@ -763,8 +807,9 @@ const JogoVelha = (() => {
             limparTabuleiro();
             const info = overlay.querySelector('#velha-online-info');
             info.style.display = 'block';
-            info.textContent = `Desafio enviado para ${alvo.name}. Aguardando aceite...`;
-            atualizarStatus(`Aguardando ${alvo.name} aceitar...`);
+            info.classList.remove('encerrada');
+            info.textContent = `Desafio enviado para ${formatarNome(alvo.name)}. Aguardando aceite...`;
+            atualizarStatus(`Aguardando ${formatarNome(alvo.name)} aceitar...`);
             const dadosSala = {
                 jogadorX: simboloEscolhido === 'X' ? meuUser.id : null,
                 jogadorXNome: simboloEscolhido === 'X' ? meuUser.name : null,
@@ -786,7 +831,7 @@ const JogoVelha = (() => {
                 if (conviteTimeoutId) clearTimeout(conviteTimeoutId);
                 conviteTimeoutId = setTimeout(() => {
                     if (salaAtual !== salaId) return;
-                    import(FIRESTORE_URL).then((fs2) => {
+                    getFs().then((fs2) => {
                         const { doc: docFn, getDoc, deleteDoc } = fs2;
                         getDoc(docFn(db, "velha_partidas", salaId)).then((snap) => {
                             if (snap.exists() && snap.data().status === 'aguardando') {
@@ -818,6 +863,7 @@ const JogoVelha = (() => {
                 atualizarStatus('Erro ao enviar convite: ' + (err.code || err.message));
                 info.textContent = 'Não foi possível enviar o desafio. Verifique sua conexão ou permissões.';
                 salaAtual = null;
+                statusSalaAtual = null;
             });
         }).catch((err) => console.error('[JogoVelha] erro criar desafio:', err));
     }
@@ -825,7 +871,7 @@ const JogoVelha = (() => {
     // ---------- ENTRAR NA SALA ----------
     function entrarNaSala(salaId) {
         if (!db || !meuUser?.id) return;
-        import(FIRESTORE_URL).then((fs) => {
+        getFs().then((fs) => {
             const { doc, getDoc, setDoc, onSnapshot } = fs;
             getDoc(doc(db, "velha_partidas", salaId)).then(async (snap) => {
                 if (!snap.exists()) return;
@@ -857,6 +903,7 @@ const JogoVelha = (() => {
                 }
                 await setDoc(doc(db, "velha_partidas", salaId), atualizacao, { merge: true });
                 salaAtual = salaId;
+                statusSalaAtual = 'jogando';
                 meuSimbolo = meuSimboloNaSala;
                 oponenteNome = meuSimboloNaSala === 'X' ? data.jogadorONome : data.jogadorXNome;
                 jogoAtivo = true;
@@ -878,7 +925,8 @@ const JogoVelha = (() => {
                 overlay.querySelector('#velha-escolha').style.display = 'none';
                 const info = overlay.querySelector('#velha-online-info');
                 info.style.display = 'block';
-                info.textContent = `Você é ${meuSimbolo} — oponente: ${oponenteNome}`;
+                info.classList.remove('encerrada');
+                info.textContent = `Você é ${meuSimbolo} — oponente: ${formatarNome(oponenteNome)}`;
                 limparTabuleiro();
                 atualizarStatus(`Sua vez (${meuSimbolo})`);
                 unsubSala = onSnapshot(doc(db, "velha_partidas", salaId), (snap2) => {
@@ -891,6 +939,8 @@ const JogoVelha = (() => {
 
     // ---------- SINCRONIZAÇÃO REMOTA ----------
     function aplicarEstadoRemoto(data) {
+        statusSalaAtual = data.status || null;
+
         if (data.placar) {
             placar = {
                 X: data.placar.X || 0,
@@ -920,7 +970,8 @@ const JogoVelha = (() => {
         if (data.jogadorXNome && data.jogadorONome) {
             oponenteNome = meuSimbolo === 'X' ? data.jogadorONome : data.jogadorXNome;
             const info = overlay.querySelector('#velha-online-info');
-            info.textContent = `Você é ${meuSimbolo} — oponente: ${oponenteNome}`;
+            info.classList.remove('encerrada');
+            info.textContent = `Você é ${meuSimbolo} — oponente: ${formatarNome(oponenteNome)}`;
         }
         if (data.status === 'aguardando') {
             atualizarStatus('Aguardando oponente aceitar...');
@@ -961,30 +1012,28 @@ const JogoVelha = (() => {
             rodadaFinalizada = false;
             if (salaAtual) {
                 tocarSom('saiu');
-                const quemEncerrou = data.encerradaPor || 'O oponente';
+                const quemEncerrou = formatarNome(data.encerradaPor || oponenteNome || 'O oponente');
                 const salaParaDeletar = salaAtual;
 
-                // ✅ Toast flutuante (visível mesmo no PiP / fora do modal)
-                mostrarToastVelha(`${quemEncerrou} encerrou a partida!`, 'aviso');
+                mostrarToastVelha(`⚠️ ${quemEncerrou} saiu do Jogo da Velha e encerrou a partida!`, 'aviso');
 
                 sairDaSalaOnline(true);
-                voltarParaAdversarios(`${quemEncerrou} encerrou a partida.`);
 
-                // ✅ Garante que a mensagem fique visível no info também
+                voltarParaAdversarios(`⚠️ ${quemEncerrou} saiu e encerrou a partida.`);
                 const info = overlay?.querySelector('#velha-online-info');
                 if (info) {
                     info.style.display = 'block';
                     info.classList.add('encerrada');
-                    info.textContent = `⚠️ ${quemEncerrou} encerrou a partida.`;
+                    info.textContent = `⚠️ ${quemEncerrou} saiu do jogo e encerrou a partida.`;
                 }
 
                 if (salaEncerradaTimeoutId) clearTimeout(salaEncerradaTimeoutId);
                 salaEncerradaTimeoutId = setTimeout(() => {
-                    import(FIRESTORE_URL).then((fs) => {
+                    getFs().then((fs) => {
                         const { doc, deleteDoc } = fs;
                         deleteDoc(doc(db, "velha_partidas", salaParaDeletar)).catch(() => {});
                     }).catch(() => {});
-                }, 30000);
+                }, 15000);
             }
         }
         atualizarBotaoZerar();
@@ -996,17 +1045,20 @@ const JogoVelha = (() => {
     function sairDaSalaOnline(silencioso = false) {
         if (unsubSala) { try { unsubSala(); } catch (_) {} unsubSala = null; }
         if (salaAtual && db && !silencioso) {
-            import(FIRESTORE_URL).then((fs) => {
+            const salaIdParaEncerrar = salaAtual;
+            const nomeFormatado = formatarNome(meuUser?.name || meuNome);
+            getFs().then((fs) => {
                 const { doc, updateDoc } = fs;
-                updateDoc(doc(db, "velha_partidas", salaAtual), {
+                updateDoc(doc(db, "velha_partidas", salaIdParaEncerrar), {
                     status: 'encerrada',
-                    encerradaPor: meuUser?.name || 'Alguém',
+                    encerradaPor: nomeFormatado,
                     encerradaEm: Date.now(),
                     resetVotos: {}
                 }).catch(() => {});
             }).catch(() => {});
         }
         salaAtual = null;
+        statusSalaAtual = null;
         meuSimbolo = null;
         oponenteNome = null;
         resetVotoLocal = false;
@@ -1017,7 +1069,7 @@ const JogoVelha = (() => {
     // ---------- DESISTIR ONLINE ----------
     async function desistirOnline() {
         if (!db || !salaAtual || !meuSimbolo) return;
-        import(FIRESTORE_URL).then((fs) => {
+        getFs().then((fs) => {
             const { doc, runTransaction } = fs;
             runTransaction(db, async (tx) => {
                 const ref = doc(db, "velha_partidas", salaAtual);
@@ -1029,7 +1081,7 @@ const JogoVelha = (() => {
                 tx.update(ref, {
                     status: 'finalizada',
                     vencedor: vencedorSimbolo,
-                    desistiuPor: meuUser?.name || 'Alguém',
+                    desistiuPor: formatarNome(meuUser?.name || meuNome),
                     resetVotos: {}
                 });
             }).catch((err) => {
@@ -1069,9 +1121,10 @@ const JogoVelha = (() => {
         atualizarBotaoDesistir();
         overlay.querySelector('#velha-adversarios').style.display = 'block';
         overlay.querySelector('#velha-escolha').style.display = 'none';
-        overlay.querySelector('#velha-online-info').style.display = 'block';
-        overlay.querySelector('#velha-online-info').classList.remove('encerrada');
-        overlay.querySelector('#velha-online-info').textContent = mensagem || 'Escolha um usuário online para desafiá-lo.';
+        const info = overlay.querySelector('#velha-online-info');
+        info.style.display = 'block';
+        info.classList.remove('encerrada');
+        info.textContent = mensagem || 'Escolha um usuário online para desafiá-lo.';
         atualizarStatus(mensagem ? mensagem : 'Escolha um adversário');
         carregarAdversarios();
         if (modoPipVelha) renderizarPip();
@@ -1099,7 +1152,7 @@ const JogoVelha = (() => {
     // ---------- VOTO DE RESET ONLINE ----------
     function votarResetOnline() {
         if (!db || !salaAtual || !meuUser?.id) return Promise.resolve();
-        return import(FIRESTORE_URL).then((fs) => {
+        return getFs().then((fs) => {
             const { doc, runTransaction } = fs;
             return runTransaction(db, async (tx) => {
                 const ref = doc(db, "velha_partidas", salaAtual);
@@ -1140,7 +1193,7 @@ const JogoVelha = (() => {
 
     function zerarPlacarOnline() {
         if (!db || !salaAtual) return Promise.resolve();
-        return import(FIRESTORE_URL).then((fs) => {
+        return getFs().then((fs) => {
             const { doc, runTransaction } = fs;
             return runTransaction(db, async (tx) => {
                 const ref = doc(db, "velha_partidas", salaAtual);
@@ -1201,7 +1254,7 @@ const JogoVelha = (() => {
             atualizarStatus();
         }
         if (modo === 'pvp-online' && salaAtual && db) {
-            import(FIRESTORE_URL).then((fs) => {
+            getFs().then((fs) => {
                 const { doc, updateDoc } = fs;
                 updateDoc(doc(db, "velha_partidas", salaAtual), {
                     tabuleiro,
@@ -1272,8 +1325,6 @@ const JogoVelha = (() => {
         btn.disabled = tudoZero;
     }
 
-    // ✅ Dificuldade habilitada enquanto NENHUM movimento foi feito na rodada
-    // ou quando a rodada já terminou. Durante a partida (após 1º movimento), bloqueia.
     function atualizarBotaoDificuldade() {
         const btns = overlay?.querySelectorAll('.velha-dif') || [];
         if (!btns.length) return;
@@ -1286,7 +1337,6 @@ const JogoVelha = (() => {
         });
     }
 
-    // ✅ Pode desistir: partida em andamento E ambos já jogaram pelo menos 1 vez
     function podeDesistir() {
         if (!jogoAtivo || rodadaFinalizada) return false;
         const jogadasX = tabuleiro.filter(v => v === 'X').length;
@@ -1334,7 +1384,8 @@ const JogoVelha = (() => {
             btn.innerHTML = `<span class="velha-icone">🔄</span> Confirmar reset`;
         } else {
             btn.disabled = false;
-            btn.classList.remove('aguardando', 'voto-oponente');
+            btn.classList.remove('aguardando');
+            btn.classList.remove('voto-oponente');
             btn.innerHTML = `<span class="velha-icone">🔄</span> Reiniciar Rodada`;
         }
     }
@@ -1405,3 +1456,4 @@ if (document.readyState === 'loading') {
     JogoVelha.init();
 }
 window.JogoVelha = JogoVelha;
+
