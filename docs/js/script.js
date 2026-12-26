@@ -634,7 +634,7 @@ const listenToMessages = () => {
                 const isNewMessage = (msg.timestamp || 0) > ultimoTimestampCarregado;
                 if (isNewMessage) ultimoTimestampCarregado = msg.timestamp;
 
-                if (somAtivado && isNewMessage) {
+                if (window.somAtivado && isNewMessage) {
                     if (msg.isSystem) {
                         if (msg.tipo === "entrou") {
                             playSound(audioEntrou);
@@ -1331,7 +1331,7 @@ const cleanupChatSession = async () => {
     usernameInput.value = ""; passwordInput.value = ""; emailInput.value = "";
     btnSom.style.display = "none";
     btnSom.classList.remove("muted");
-    somAtivado = false;
+    window.somAtivado = false;
     ultimoTimestampCarregado = 0;
     if (pinnedBar) pinnedBar.style.display = "none";
     if (!isLoginMode) toggleLink.click();
@@ -1385,7 +1385,7 @@ const sendMessageToDb = async (content) => {
             content,
             timestamp: Date.now()
         });
-        if (somAtivado) playSound(audioMensagem);
+        if (window.somAtivado) playSound(audioMensagem);
     } catch (e) {
         console.error("Erro ao enviar:", e);
         alert("Erro ao enviar mensagem: " + e.message);
@@ -1492,3 +1492,61 @@ setInterval(async () => {
         }
     }
 }, 15000);
+
+// =====================================================================
+// MONITOR PROFISSIONAL DE CONEXÃO E RECONEXÃO (ONLINE / OFFLINE)
+// =====================================================================
+(() => {
+    const criarBannerConexao = () => {
+        let banner = document.getElementById("network-status-banner");
+        if (!banner) {
+            banner = document.createElement("div");
+            banner.id = "network-status-banner";
+            Object.assign(banner.style, {
+                position: "fixed",
+                top: "12px",
+                left: "50%",
+                transform: "translateX(-50%)",
+                padding: "10px 18px",
+                borderRadius: "10px",
+                fontSize: "0.85rem",
+                fontWeight: "700",
+                color: "#fff",
+                zIndex: "10000",
+                boxShadow: "0 8px 24px rgba(0,0,0,0.45)",
+                transition: "opacity 0.3s ease",
+                pointerEvents: "none",
+                opacity: "0"
+            });
+            document.body.appendChild(banner);
+        }
+        return banner;
+    };
+
+    const mostrarStatusRede = (texto, cor, autoFecharMs = 0) => {
+        const banner = criarBannerConexao();
+        banner.textContent = texto;
+        banner.style.backgroundColor = cor;
+        banner.style.opacity = "1";
+        if (banner._timer) clearTimeout(banner._timer);
+        if (autoFecharMs > 0) {
+            banner._timer = setTimeout(() => {
+                banner.style.opacity = "0";
+            }, autoFecharMs);
+        }
+    };
+
+    window.addEventListener("offline", () => {
+        mostrarStatusRede("⚠️ Conexão perdida. Aguardando internet...", "#c0392b", 0);
+    });
+
+    window.addEventListener("online", () => {
+        mostrarStatusRede("✅ Conexão restabelecida!", "#27ae60", 3500);
+    });
+
+    // Avisa se uma chamada de vídeo estava ativa antes do F5
+    if (sessionStorage.getItem("video-chamada-ativa") === "1") {
+        sessionStorage.removeItem("video-chamada-ativa");
+        mostrarStatusRede("📹 A chamada de vídeo foi encerrada ao atualizar a página.", "#2c3e50", 4500);
+    }
+})();

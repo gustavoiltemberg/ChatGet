@@ -95,29 +95,9 @@ const JogoVelha = (() => {
         criarOverlay();
         criarPip();
 
-        // ✅ Garante aviso ao oponente se fechar/atualizar a página (F5) durante o jogo
-        const aoSairDaPagina = () => {
-            if (salaAtual && db && fsMod) {
-                const { doc, updateDoc, addDoc, collection } = fsMod;
-                const nomeFormatado = formatarNome(meuUser?.name || meuNome);
-                updateDoc(doc(db, "velha_partidas", salaAtual), {
-                    status: 'encerrada',
-                    encerradaPor: nomeFormatado,
-                    encerradaEm: Date.now(),
-                    resetVotos: {}
-                }).catch(() => {});
+        // ✅ Restaura o PiP do modo vs CPU ou avisa se o Online foi encerrado pelo F5
+        restaurarEstadoPipAposReload();
 
-                if (statusSalaAtual === 'jogando' || statusSalaAtual === 'finalizada') {
-                    addDoc(collection(db, "mensagens"), {
-                        isSystem: true,
-                        content: `# ${nomeFormatado} saiu e encerrou a partida de Jogo da Velha`,
-                        timestamp: Date.now()
-                    }).catch(() => {});
-                }
-            }
-        };
-        window.addEventListener('pagehide', aoSairDaPagina);
-        window.addEventListener('beforeunload', aoSairDaPagina);
     }
 
     function injetarBotao() {
@@ -427,6 +407,7 @@ const JogoVelha = (() => {
         document.body.style.overflow = '';
         pip.classList.add('show');
         renderizarPip();
+        salvarEstadoPipVelha(); // ✅ 
     }
 
     function sairModoPipVelha() {
@@ -435,6 +416,7 @@ const JogoVelha = (() => {
         if (!ov) return;
 
         modoPipVelha = false;
+        sessionStorage.removeItem("velha-pip-estado"); // ✅ 
         if (pip) pip.classList.remove('show');
         ov.classList.add('show');
         document.body.style.overflow = 'hidden';
@@ -601,6 +583,143 @@ const JogoVelha = (() => {
         pip.classList.toggle('minha-vez', minhaVez);
     }
 
+    function salvarEstadoPipVelha() {
+        if (!modoPipVelha) {
+            sessionStorage.removeItem("velha-pip-estado");
+            return;
+        }
+        try {
+            if (modo === 'cpu') {
+                sessionStorage.setItem("velha-pip-estado", JSON.stringify({
+                    modo: 'cpu',
+                    tabuleiro,
+                    jogadorAtual,
+                    jogoAtivo,
+                    rodadaFinalizada,
+                    placar,
+                    dificuldade,
+                    proximoInicioCPU
+                }));
+            } else if (modo === 'pvp-online' && salaAtual && meuSimbolo) {
+                sessionStorage.setItem("velha-pip-estado", JSON.stringify({
+                    modo: 'pvp-online',
+                    salaAtual,
+                    meuSimbolo,
+                    oponenteNome
+                }));
+            } else {
+                sessionStorage.removeItem("velha-pip-estado");
+            }
+        } catch (_) {}
+    }
+
+    function restaurarEstadoPipAposReload() {
+        const salvo = sessionStorage.getItem("velha-pip-estado");
+        if (!salvo) return;
+
+        try {
+            const st = JSON.parse(salvo);
+
+            // 1. Restauração imediata do modo vs CPU
+            if (st.modo === 'cpu') {
+                modo = 'cpu';
+                tabuleiro = Array.isArray(st.tabuleiro) ? st.tabuleiro : Array(9).fill(null);
+                jogadorAtual = st.jogadorAtual || 'X';
+                jogoAtivo = !!st.jogoAtivo;
+                rodadaFinalizada = !!st.rodadaFinalizada;
+                placar = st.placar || { X: 0, O: 0, empates: 0 };
+                dificuldade = st.dificuldade || 'medio';
+                proximoInicioCPU = st.proximoInicioCPU || 'O';
+
+                overlay.querySelectorAll('.velha-modo').forEach(b => {
+                    b.classList.toggle('ativo', b.dataset.modo === 'cpu');
+                });
+                overlay.querySelectorAll('.velha-dif').forEach(b => {
+                    b.classList.toggle('ativo', b.dataset.dif === dificuldade);
+                });
+                overlay.querySelector('#velha-dificuldade').style.display = 'flex';
+                overlay.querySelector('#velha-adversarios').style.display = 'none';
+                overlay.querySelector('#velha-online-info').style.display = 'none';
+
+                celulas.forEach((cel, i) => {
+                    const val = tabuleiro[i];
+                    cel.textContent = val || '';
+                    cel.classList.toggle('velha-x', val === 'X');
+                    cel.classList.toggle('velha-o', val === 'O');
+                    cel.disabled = !!val || !jogoAtivo;
+                });
+
+                atualizarPlacar();
+                atualizarBotaoReset();
+                atualizarBotaoZerar();
+                atualizarBotaoDificuldade();
+                atualizarBotaoDesistir();
+                atualizarStatus();
+
+                entrarModoPipVelha();
+
+                if (jogoAtivo && jogadorAtual === 'O') {
+                    setTimeout(jogadaCPU, 500);
+                }
+            }
+        } catch (_) {
+            sessionStorage.removeItem("velha-pip-estado");
+        }
+    }
+
+    // ✅ Nova função: Reconecta o PiP Online assim que o Firebase autentica após o F5
+    function reconectarPipOnlineAposReload() {
+        const salvo = sessionStorage.getItem("velha-pip-estado");
+        if (!salvo || !db || !meuUser?.id) return;
+
+        try {
+            const st = JSON.parse(salvo);
+            if (st.modo !== 'pvp-online' || !st.salaAtual || !st.meuSimbolo) return;
+
+            getFs().then((fs) => {
+                const { doc, getDoc, onSnapshot } = fs;
+                getDoc(doc(db, "velha_partidas", st.salaAtual)).then((snap) => {
+                    if (!snap.exists() || snap.data().status === 'encerrada') {
+                        sessionStorage.removeItem("velha-pip-estado");
+                        return;
+                    }
+
+                    modo = 'pvp-online';
+                    salaAtual = st.salaAtual;
+                    meuSimbolo = st.meuSimbolo;
+                    oponenteNome = st.oponenteNome || 'Oponente';
+
+                    overlay.querySelectorAll('.velha-modo').forEach(b => {
+                        b.classList.toggle('ativo', b.dataset.modo === 'pvp-online');
+                    });
+                    overlay.querySelector('#velha-dificuldade').style.display = 'none';
+                    overlay.querySelector('#velha-adversarios').style.display = 'none';
+                    overlay.querySelector('#velha-escolha').style.display = 'none';
+                    const info = overlay.querySelector('#velha-online-info');
+                    info.style.display = 'block';
+                    info.classList.remove('encerrada');
+
+                    aplicarEstadoRemoto(snap.data());
+                    entrarModoPipVelha();
+
+                    if (unsubSala) { try { unsubSala(); } catch (_) {} }
+                    unsubSala = onSnapshot(doc(db, "velha_partidas", salaAtual), (snap2) => {
+                        if (!snap2.exists()) {
+                            if (salaAtual === st.salaAtual) {
+                                sairDaSalaOnline(true);
+                                voltarParaAdversarios('A partida foi encerrada.');
+                            }
+                            return;
+                        }
+                        aplicarEstadoRemoto(snap2.data());
+                    });
+                }).catch(() => sessionStorage.removeItem("velha-pip-estado"));
+            }).catch(() => {});
+        } catch (_) {
+            sessionStorage.removeItem("velha-pip-estado");
+        }
+    }
+
     // ---------- FIREBASE ----------
     function initFirebase(database, usuario) {
         db = database;
@@ -610,6 +729,7 @@ const JogoVelha = (() => {
         import(FIRESTORE_URL).then((fs) => {
             fsMod = fs;
             escutarConvites();
+            reconectarPipOnlineAposReload(); // ✅
         }).catch((err) => console.error('[JogoVelha] erro ao carregar Firestore:', err));
     }
 
@@ -777,6 +897,7 @@ const JogoVelha = (() => {
         const pip = document.getElementById('velha-pip');
         if (pip) pip.classList.remove('show');
         modoPipVelha = false;
+        sessionStorage.removeItem("velha-pip-estado"); // ✅ 
         document.body.style.overflow = '';
         resetVotoLocal = false;
         resetVotoOponente = false;
@@ -1083,6 +1204,7 @@ const JogoVelha = (() => {
         oponenteNome = null;
         resetVotoLocal = false;
         resetVotoOponente = false;
+        sessionStorage.removeItem("velha-pip-estado"); // ✅
         if (overlay) atualizarBotaoReset();
     }
 
@@ -1166,7 +1288,10 @@ const JogoVelha = (() => {
         if (jogadorAtual === 'O' && modo === 'cpu') {
             setTimeout(jogadaCPU, 450);
         }
-        if (modoPipVelha) renderizarPip();
+        if (modoPipVelha) {
+            renderizarPip();
+            salvarEstadoPipVelha(); // ✅ 
+        }
     }
 
     // ---------- VOTO DE RESET ONLINE ----------
@@ -1293,7 +1418,10 @@ const JogoVelha = (() => {
         atualizarBotaoDificuldade();
         atualizarBotaoReset();
         atualizarBotaoDesistir();
-        if (modoPipVelha) renderizarPip();
+        if (modoPipVelha) {
+            renderizarPip();
+            salvarEstadoPipVelha(); // ✅ 
+        }
     }
 
     function renderizarCelula(index, jogador) {

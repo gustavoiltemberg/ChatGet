@@ -519,6 +519,7 @@ function criarPipBox() {
             localStream = await navigator.mediaDevices.getUserMedia({ video: true, audio: true });
             videoLocal.srcObject = localStream;
             videoLocal.style.display = 'block';
+            sessionStorage.setItem("video-chamada-ativa", "1"); // ✅
         } catch (e) {
             console.error('Erro getUserMedia (iniciar):', e);
             if (e.name === 'NotAllowedError' || e.name === 'PermissionDeniedError') {
@@ -641,6 +642,7 @@ function criarPipBox() {
             localStream = await navigator.mediaDevices.getUserMedia({ video: true, audio: true });
             videoLocal.srcObject = localStream;
             videoLocal.style.display = 'block';
+            sessionStorage.setItem("video-chamada-ativa", "1"); // ✅
         } catch (e) {
             console.error('Erro getUserMedia (atender):', e);
             if (e.name === 'NotAllowedError' || e.name === 'PermissionDeniedError') {
@@ -713,6 +715,7 @@ function criarPipBox() {
     function encerrarChamada(remoto = false) {
         if (encerrando) return;
         encerrando = true;
+        sessionStorage.removeItem("video-chamada-ativa"); // ✅
 
         if (peerConnection) {
             peerConnection.close();

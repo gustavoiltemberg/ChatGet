@@ -694,8 +694,8 @@ body.green-theme .velha-celula.velha-win { animation: velhaWinPulseGreen 0.8s ea
     line-height: 1;
     color: #f2f2f2;
 }
-.velha-pip-cell.velha-pip-x { color: #4fc3f7; text-shadow: 0 0 6px rgba(79,195,247,0.6); }
-.velha-pip-cell.velha-pip-o { color: #ff8a80; text-shadow: 0 0 6px rgba(255,138,128,0.6); }
+.velha-pip-cell.velha-pip-x { color: #ff6b6b; text-shadow: 0 0 6px rgba(255, 107, 107, 0.55); }
+.velha-pip-cell.velha-pip-o { color: #4dabf7; text-shadow: 0 0 6px rgba(77, 171, 247, 0.55); }
 .velha-pip-cell.velha-pip-win { background: #1e5f3f; box-shadow: inset 0 0 0 2px #2ecc71; }
 .velha-pip-status {
     padding: 5px 8px;

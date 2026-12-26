@@ -632,6 +632,7 @@ export const iniciarJogoDamas = (db, user) => {
         document.getElementById("damas-close-btn").addEventListener("click", () => {
             modal.classList.remove("show");
             modoPipDamas = false;
+            sessionStorage.removeItem("damas-pip-ativo"); // ✅
             document.getElementById("damas-pip")?.classList.remove("show");
             document.body.style.overflow = "";
         });
@@ -679,6 +680,7 @@ export const iniciarJogoDamas = (db, user) => {
         const pip = document.getElementById("damas-pip");
         if (!modal || !pip) return;
         modoPipDamas = true;
+        sessionStorage.setItem("damas-pip-ativo", "1"); // ✅ 
         modal.classList.remove("show");
         document.body.style.overflow = "";
         pip.classList.add("show");
@@ -690,6 +692,7 @@ export const iniciarJogoDamas = (db, user) => {
         const pip = document.getElementById("damas-pip");
         if (!modal) return;
         modoPipDamas = false;
+        sessionStorage.removeItem("damas-pip-ativo"); // ✅
         if (pip) pip.classList.remove("show");
         modal.classList.add("show");
         document.body.style.overflow = "hidden";
@@ -1170,6 +1173,17 @@ export const iniciarJogoDamas = (db, user) => {
             }
 
             estadoAtual = novoEstado;
+
+            // ✅ ADICIONE ESTE BLOCO: Restaura o PiP após F5 se a mesa ainda estiver ativa
+            if (sessionStorage.getItem("damas-pip-ativo") === "1" && !modoPipDamas) {
+                if (novoEstado && (novoEstado.status === "jogando" || novoEstado.status === "aguardando")) {
+                    entrarModoPipDamas();
+                    return; // entrarModoPipDamas já chama renderizar()
+                } else {
+                    sessionStorage.removeItem("damas-pip-ativo");
+                }
+            }
+
             renderizar();
         },
         (err) => {
