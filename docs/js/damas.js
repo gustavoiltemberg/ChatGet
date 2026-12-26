@@ -35,8 +35,7 @@ const formatarNome = (nome) => {
 let audioCtxDamas = null;
 
 const tocarSomDamas = (tipo) => {
-    const btnSom = document.getElementById("btn-som");
-    if (btnSom && btnSom.classList.contains("muted")) return;
+    if (window.somAtivado === false) return;
 
     try {
         if (!audioCtxDamas) {

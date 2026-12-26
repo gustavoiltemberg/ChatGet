@@ -62,8 +62,7 @@ const JogoVelha = (() => {
     // ---------- SONS ----------
     function tocarSom(nome) {
         try {
-            const btnSom = document.getElementById('btn-som');
-            if (btnSom && btnSom.classList.contains('muted')) return;
+            if (window.somAtivado === false) return;
             const audio = new Audio(`./sounds/${nome}.mp3`);
             audio.volume = 0.5;
             audio.play().catch(() => {});
@@ -346,14 +345,17 @@ const JogoVelha = (() => {
 
         overlay.querySelectorAll('.velha-dif').forEach(btn => {
             btn.addEventListener('click', () => {
+                // Bloqueia apenas depois que a 1ª jogada já foi feita e a rodada ainda não terminou
                 if (modo === 'cpu' && tabuleiro.some(v => v !== null) && !rodadaFinalizada) return;
 
                 overlay.querySelectorAll('.velha-dif').forEach(b => b.classList.remove('ativo'));
                 btn.classList.add('ativo');
                 dificuldade = btn.dataset.dif;
 
+                // Apenas seleciona a dificuldade; no fim da rodada só começa ao clicar em "Reiniciar Rodada"
                 if (rodadaFinalizada) {
-                    novaRodadaLocal();
+                    const nomesDif = { facil: 'Fácil', medio: 'Médio', dificil: 'Difícil' };
+                    atualizarStatus(`Dificuldade: ${nomesDif[dificuldade] || dificuldade} — clique em Reiniciar Rodada`);
                 } else {
                     atualizarStatus();
                 }
@@ -1347,6 +1349,7 @@ const JogoVelha = (() => {
         const btns = overlay?.querySelectorAll('.velha-dif') || [];
         if (!btns.length) return;
 
+        // Habilitado antes da 1ª mexida e no fim da rodada; desabilitado após a 1ª mexida
         const jaHouveJogada = tabuleiro.some(v => v !== null);
         const bloquear = modo === 'cpu' && jaHouveJogada && !rodadaFinalizada;
 

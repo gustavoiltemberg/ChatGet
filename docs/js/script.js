@@ -120,7 +120,7 @@ const SILENT_AUDIO = "data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwA
 // =====================================================================
 // ESTADO GLOBAL
 // =====================================================================
-let somAtivado = false;
+window.somAtivado = localStorage.getItem("chat-som") !== "false";
 
 loginSection.style.display = "none";
 chatSection.style.display = "none";
@@ -375,7 +375,7 @@ const createMessageElement = (msg, docId) => {
 // REPRODUÇÃO DE SOM
 // =====================================================================
 const playSound = (audio, volume = 1.0) => {
-    if (!somAtivado) return;
+    if (!window.somAtivado) return;
     try {
         audio.volume = volume;
         audio.currentTime = 0;
@@ -389,7 +389,7 @@ const playSound = (audio, volume = 1.0) => {
 
 const atualizarBotaoSom = () => {
     btnSom.style.display = "block";
-    if (somAtivado) {
+    if (window.somAtivado) {
         btnSom.textContent = "🔊";
         btnSom.classList.remove("muted");
         btnSom.title = "Clique para desligar o som";
@@ -399,7 +399,6 @@ const atualizarBotaoSom = () => {
         btnSom.title = "Clique para ligar o som";
     }
 };
-
 
 // =====================================================================
 // RENDERIZAÇÃO INICIAL
@@ -894,7 +893,7 @@ const entrarNoChat = async (uid, nome) => {
     user.color = colorFromId(uid);
 
     desbloquearAudios();
-    somAtivado = true;
+    window.somAtivado = localStorage.getItem("chat-som") !== "false";
     atualizarBotaoSom();
 
     const cargoDoc = await getDoc(doc(db, "cargos", user.name));
@@ -1449,8 +1448,9 @@ btnClearAll.addEventListener("click", async () => {
 });
 
 btnSom.addEventListener("click", () => {
-    if (somAtivado) {
-        somAtivado = false;
+    if (window.somAtivado) {
+        window.somAtivado = false;
+        localStorage.setItem("chat-som", "false");
         audioMensagem.pause();
         audioMensagem.currentTime = 0;
         audioEntrou.pause();
@@ -1460,7 +1460,8 @@ btnSom.addEventListener("click", () => {
         atualizarBotaoSom();
     } else {
         desbloquearAudios();
-        somAtivado = true;
+        window.somAtivado = true;
+        localStorage.setItem("chat-som", "true");
         atualizarBotaoSom();
         playSound(audioMensagem, 0.5);
     }
