@@ -1544,9 +1544,4 @@ setInterval(async () => {
         mostrarStatusRede("✅ Conexão restabelecida!", "#27ae60", 3500);
     });
 
-    // Avisa se uma chamada de vídeo estava ativa antes do F5
-    if (sessionStorage.getItem("video-chamada-ativa") === "1") {
-        sessionStorage.removeItem("video-chamada-ativa");
-        mostrarStatusRede("📹 A chamada de vídeo foi encerrada ao atualizar a página.", "#2c3e50", 4500);
-    }
 })();
