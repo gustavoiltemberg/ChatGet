@@ -497,3 +497,483 @@ body.green-theme .video-adversario-btn { background: #fff; color: #2ecc71; borde
         touch-action: none;
     }
 }
+
+/* Indicador de conexão */
+.video-conexao-indicator {
+    font-size: 11px;
+    padding: 3px 8px;
+    border-radius: 12px;
+    margin-right: 8px;
+    transition: all 0.3s ease;
+    white-space: nowrap;
+}
+
+.conexao-conectado {
+    color: #4caf50;
+    background: rgba(76, 175, 80, 0.1);
+}
+
+.conexao-reconectando {
+    color: #ff9800;
+    background: rgba(255, 152, 0, 0.1);
+    animation: pulse-reconnect 1.5s infinite;
+}
+
+.conexao-desconectado {
+    color: #f44336;
+    background: rgba(244, 67, 54, 0.1);
+}
+
+.conexao-fraco {
+    color: #ffc107;
+    background: rgba(255, 193, 7, 0.1);
+}
+
+@keyframes pulse-reconnect {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.5; }
+}
+
+/* ============================================================
+   📱 ADAPTAÇÕES MOBILE
+   ============================================================ */
+
+/* Fix para 100vh no mobile (barra de endereço) */
+:root {
+    --vh: 1vh;
+}
+
+/* ---- OVERLAY / MODAL ---- */
+.video-overlay.is-mobile .video-modal {
+    width: 100%;
+    height: calc(var(--vh, 1vh) * 100);
+    max-height: calc(var(--vh, 1vh) * 100);
+    border-radius: 0;
+    padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+}
+
+.video-overlay.is-mobile .video-palco {
+    flex-direction: column;
+    height: calc(100% - 180px);
+}
+
+.video-overlay.is-mobile .video-balao.video-remoto {
+    width: 100%;
+    height: 100%;
+    border-radius: 0;
+}
+
+.video-overlay.is-mobile .video-balao.video-local {
+    width: 90px;
+    height: 120px;
+    bottom: 12px;
+    right: 12px;
+    border-radius: 12px;
+    border: 2px solid rgba(255,255,255,0.3);
+}
+
+/* ---- CONTROLES — touch targets maiores ---- */
+.video-overlay.is-mobile .video-controles {
+    padding: 12px 8px;
+    padding-bottom: calc(12px + env(safe-area-inset-bottom));
+    gap: 8px;
+}
+
+.video-overlay.is-mobile .video-controles button {
+    min-width: 56px;
+    min-height: 56px;
+    font-size: 14px;
+    padding: 10px 12px;
+    border-radius: 16px;
+}
+
+/* ---- HEADER ---- */
+.video-overlay.is-mobile .video-header {
+    padding-top: calc(12px + env(safe-area-inset-top));
+    padding-bottom: 8px;
+}
+
+.video-overlay.is-mobile .video-header h2 {
+    font-size: 16px;
+}
+
+/* ---- LISTA DE ADVERSÁRIOS ---- */
+.video-overlay.is-mobile .video-adversarios-lista {
+    max-height: 40vh;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+}
+
+.video-overlay.is-mobile .video-adversario-btn {
+    min-height: 48px;
+    font-size: 15px;
+    padding: 12px 16px;
+}
+
+/* ============================================================
+   📱 PiP BOX — MOBILE
+   ============================================================ */
+
+.video-pip.is-mobile {
+    width: 110px;
+    height: 160px;
+    min-width: 100px;
+    border-radius: 16px;
+    bottom: 80px;
+    right: 12px;
+}
+
+.video-pip.is-mobile .video-pip-videos {
+    border-radius: 16px;
+}
+
+.video-pip.is-mobile .video-pip-remoto {
+    width: 100%;
+    height: 100%;
+}
+
+.video-pip.is-mobile .video-pip-local {
+    width: 36px;
+    height: 48px;
+    bottom: 4px;
+    right: 4px;
+    border-radius: 6px;
+}
+
+.video-pip.is-mobile .video-pip-overlay {
+    padding: 4px 6px;
+    font-size: 10px;
+}
+
+.video-pip.is-mobile .video-pip-badge {
+    font-size: 12px;
+}
+
+.video-pip.is-mobile .video-pip-status {
+    font-size: 9px;
+    max-width: 70px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+/* ---- PiP em landscape no mobile ---- */
+.video-pip.is-mobile.landscape {
+    width: 160px;
+    height: 100px;
+}
+
+.video-pip.is-mobile.landscape .video-pip-local {
+    width: 48px;
+    height: 36px;
+}
+
+/* ---- MODAL em landscape no mobile ---- */
+.video-overlay.is-mobile.landscape .video-palco {
+    flex-direction: row;
+}
+
+.video-overlay.is-mobile.landscape .video-balao.video-local {
+    width: 100px;
+    height: 75px;
+}
+
+/* ============================================================
+   📱 iOS SPECIFIC FIXES
+   ============================================================ */
+
+/* iOS: força renderização GPU para vídeo */
+.video-overlay.is-ios video,
+.video-pip.is-ios video {
+    transform: translateZ(0);
+    -webkit-transform: translateZ(0);
+    will-change: transform;
+}
+
+/* iOS: remove highlight azul no toque */
+.video-overlay.is-ios,
+.video-pip.is-ios {
+    -webkit-tap-highlight-color: transparent;
+    -webkit-touch-callout: none;
+    -webkit-user-select: none;
+    user-select: none;
+}
+
+/* iOS: previne zoom no double-tap */
+.video-overlay.is-ios * {
+    touch-action: manipulation;
+}
+
+/* ============================================================
+   📱 INDICADOR DE CONEXÃO
+   ============================================================ */
+
+.video-conexao-indicator {
+    font-size: 11px;
+    padding: 3px 8px;
+    border-radius: 12px;
+    margin-right: 8px;
+    transition: all 0.3s ease;
+    white-space: nowrap;
+}
+
+.conexao-conectado { color: #4caf50; background: rgba(76, 175, 80, 0.1); }
+.conexao-reconectando { color: #ff9800; background: rgba(255, 152, 0, 0.1); animation: pulse-reconnect 1.5s infinite; }
+.conexao-desconectado { color: #f44336; background: rgba(244, 67, 54, 0.1); }
+.conexao-fraco { color: #ffc107; background: rgba(255, 193, 7, 0.1); }
+
+@keyframes pulse-reconnect {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.5; }
+}
+
+/* ============================================================
+   📱 MEDIA QUERIES
+   ============================================================ */
+
+/* Telas muito pequenas (< 360px) */
+@media (max-width: 360px) {
+    .video-overlay.is-mobile .video-controles button {
+        min-width: 48px;
+        min-height: 48px;
+        font-size: 12px;
+        padding: 8px;
+    }
+
+    .video-pip.is-mobile {
+        width: 90px;
+        height: 130px;
+    }
+}
+
+/* Tablets */
+@media (min-width: 768px) and (max-width: 1024px) {
+    .video-overlay.is-mobile .video-modal {
+        width: 90%;
+        max-width: 600px;
+        height: auto;
+        max-height: 80vh;
+        border-radius: 16px;
+    }
+}/* ============================================================
+   📱 ADAPTAÇÕES MOBILE
+   ============================================================ */
+
+/* Fix para 100vh no mobile (barra de endereço) */
+:root {
+    --vh: 1vh;
+}
+
+/* ---- OVERLAY / MODAL ---- */
+.video-overlay.is-mobile .video-modal {
+    width: 100%;
+    height: calc(var(--vh, 1vh) * 100);
+    max-height: calc(var(--vh, 1vh) * 100);
+    border-radius: 0;
+    padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+}
+
+.video-overlay.is-mobile .video-palco {
+    flex-direction: column;
+    height: calc(100% - 180px);
+}
+
+.video-overlay.is-mobile .video-balao.video-remoto {
+    width: 100%;
+    height: 100%;
+    border-radius: 0;
+}
+
+.video-overlay.is-mobile .video-balao.video-local {
+    width: 90px;
+    height: 120px;
+    bottom: 12px;
+    right: 12px;
+    border-radius: 12px;
+    border: 2px solid rgba(255,255,255,0.3);
+}
+
+/* ---- CONTROLES — touch targets maiores ---- */
+.video-overlay.is-mobile .video-controles {
+    padding: 12px 8px;
+    padding-bottom: calc(12px + env(safe-area-inset-bottom));
+    gap: 8px;
+}
+
+.video-overlay.is-mobile .video-controles button {
+    min-width: 56px;
+    min-height: 56px;
+    font-size: 14px;
+    padding: 10px 12px;
+    border-radius: 16px;
+}
+
+/* ---- HEADER ---- */
+.video-overlay.is-mobile .video-header {
+    padding-top: calc(12px + env(safe-area-inset-top));
+    padding-bottom: 8px;
+}
+
+.video-overlay.is-mobile .video-header h2 {
+    font-size: 16px;
+}
+
+/* ---- LISTA DE ADVERSÁRIOS ---- */
+.video-overlay.is-mobile .video-adversarios-lista {
+    max-height: 40vh;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+}
+
+.video-overlay.is-mobile .video-adversario-btn {
+    min-height: 48px;
+    font-size: 15px;
+    padding: 12px 16px;
+}
+
+/* ============================================================
+   📱 PiP BOX — MOBILE
+   ============================================================ */
+
+.video-pip.is-mobile {
+    width: 110px;
+    height: 160px;
+    min-width: 100px;
+    border-radius: 16px;
+    bottom: 80px;
+    right: 12px;
+}
+
+.video-pip.is-mobile .video-pip-videos {
+    border-radius: 16px;
+}
+
+.video-pip.is-mobile .video-pip-remoto {
+    width: 100%;
+    height: 100%;
+}
+
+.video-pip.is-mobile .video-pip-local {
+    width: 36px;
+    height: 48px;
+    bottom: 4px;
+    right: 4px;
+    border-radius: 6px;
+}
+
+.video-pip.is-mobile .video-pip-overlay {
+    padding: 4px 6px;
+    font-size: 10px;
+}
+
+.video-pip.is-mobile .video-pip-badge {
+    font-size: 12px;
+}
+
+.video-pip.is-mobile .video-pip-status {
+    font-size: 9px;
+    max-width: 70px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+/* ---- PiP em landscape no mobile ---- */
+.video-pip.is-mobile.landscape {
+    width: 160px;
+    height: 100px;
+}
+
+.video-pip.is-mobile.landscape .video-pip-local {
+    width: 48px;
+    height: 36px;
+}
+
+/* ---- MODAL em landscape no mobile ---- */
+.video-overlay.is-mobile.landscape .video-palco {
+    flex-direction: row;
+}
+
+.video-overlay.is-mobile.landscape .video-balao.video-local {
+    width: 100px;
+    height: 75px;
+}
+
+/* ============================================================
+   📱 iOS SPECIFIC FIXES
+   ============================================================ */
+
+/* iOS: força renderização GPU para vídeo */
+.video-overlay.is-ios video,
+.video-pip.is-ios video {
+    transform: translateZ(0);
+    -webkit-transform: translateZ(0);
+    will-change: transform;
+}
+
+/* iOS: remove highlight azul no toque */
+.video-overlay.is-ios,
+.video-pip.is-ios {
+    -webkit-tap-highlight-color: transparent;
+    -webkit-touch-callout: none;
+    -webkit-user-select: none;
+    user-select: none;
+}
+
+/* iOS: previne zoom no double-tap */
+.video-overlay.is-ios * {
+    touch-action: manipulation;
+}
+
+/* ============================================================
+   📱 INDICADOR DE CONEXÃO
+   ============================================================ */
+
+.video-conexao-indicator {
+    font-size: 11px;
+    padding: 3px 8px;
+    border-radius: 12px;
+    margin-right: 8px;
+    transition: all 0.3s ease;
+    white-space: nowrap;
+}
+
+.conexao-conectado { color: #4caf50; background: rgba(76, 175, 80, 0.1); }
+.conexao-reconectando { color: #ff9800; background: rgba(255, 152, 0, 0.1); animation: pulse-reconnect 1.5s infinite; }
+.conexao-desconectado { color: #f44336; background: rgba(244, 67, 54, 0.1); }
+.conexao-fraco { color: #ffc107; background: rgba(255, 193, 7, 0.1); }
+
+@keyframes pulse-reconnect {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.5; }
+}
+
+/* ============================================================
+   📱 MEDIA QUERIES
+   ============================================================ */
+
+/* Telas muito pequenas (< 360px) */
+@media (max-width: 360px) {
+    .video-overlay.is-mobile .video-controles button {
+        min-width: 48px;
+        min-height: 48px;
+        font-size: 12px;
+        padding: 8px;
+    }
+
+    .video-pip.is-mobile {
+        width: 90px;
+        height: 130px;
+    }
+}
+
+/* Tablets */
+@media (min-width: 768px) and (max-width: 1024px) {
+    .video-overlay.is-mobile .video-modal {
+        width: 90%;
+        max-width: 600px;
+        height: auto;
+        max-height: 80vh;
+        border-radius: 16px;
+    }
+}

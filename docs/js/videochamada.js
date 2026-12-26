@@ -2,7 +2,9 @@
 // CHAMADA DE VÍDEO P2P (WebRTC + Firestore signaling)
 // + MODO PICTURE-IN-PICTURE (estilo Google Meet)
 // + PiP ARRASTÁVEL (mouse + toque)
-// + RECONEXÃO AUTOMÁTICA APÓS F5 (PiP e Modal Expandido)
+// + RECONEXÃO AUTOMÁTICA APÓS F5 (com retry + timeout)
+// + HEARTBEAT para detectar queda do oponente
+// + 📱 ADAPTADO PARA MOBILE (iOS Safari + Android Chrome)
 // ============================================================
 
 const VideoChamada = (() => {
@@ -13,16 +15,45 @@ const VideoChamada = (() => {
     let localStream = null;
     let remoteStream = null;
     let salaAtual = null;
-    let meuPapel = null; // 'caller' | 'callee'
+    let meuPapel = null;
     let unsubSala = null;
     let unsubConvites = null;
     let alvoAtual = null;
     let encerrando = false;
 
-    // Controle de ICE e renegociação após F5
+    // Controle de ICE e renegociação
     let candidatosProcessados = new Set();
     let ultimaRenegociacaoProcessada = null;
     let ultimoAnswerProcessado = null;
+
+    // Retry e timeout de reconexão
+    let retryCount = 0;
+    const MAX_RETRIES = 3;
+    const RETRY_DELAY = 2000;
+    let reconexaoTimeout = null;
+    const RECONEXAO_TIMEOUT_MS = 15000;
+
+    // Heartbeat
+    let heartbeatInterval = null;
+    const HEARTBEAT_INTERVAL = 5000;
+    let ultimoHeartbeatRemoto = 0;
+    let heartbeatCheckInterval = null;
+    const HEARTBEAT_TIMEOUT = 20000;
+
+    // Estado de mídia
+    let estadoMidia = { mudo: false, cameraOff: false };
+
+    // 📱 NOVO: Detecção de mobile e iOS
+    const isMobile = /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent);
+    const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+    const isSafari = /^((?!chrome|android).)*safari/i.test(navigator.userAgent);
+
+    // 📱 NOVO: Controle de background/foreground
+    let estavaEmBackground = false;
+    let backgroundTimestamp = 0;
+
+    // 📱 NOVO: Orientação
+    let orientacaoAtual = 'portrait';
 
     // UI — modal normal
     let overlay = null;
@@ -35,7 +66,7 @@ const VideoChamada = (() => {
     let btnMutar = null;
     let btnCamera = null;
 
-    // UI — PiP (picture-in-picture)
+    // UI — PiP
     let pipBox = null;
     let pipVideo = null;
     let pipVideoLocal = null;
@@ -43,12 +74,18 @@ const VideoChamada = (() => {
     let pipBadge = null;
     let modoPip = false;
 
+    // Indicador de conexão
+    let indicadorConexao = null;
+
     const FIRESTORE_URL = "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
 
     const ICE_SERVERS = {
         iceServers: [
             { urls: 'stun:stun.l.google.com:19302' },
-            { urls: 'stun:stun1.l.google.com:19302' }
+            { urls: 'stun:stun1.l.google.com:19302' },
+            { urls: 'stun:stun2.l.google.com:19302' },
+            { urls: 'stun:stun3.l.google.com:19302' },
+            { urls: 'stun:stun4.l.google.com:19302' }
         ]
     };
 
@@ -57,6 +94,99 @@ const VideoChamada = (() => {
             ? Promise.resolve(fsMod)
             : import(FIRESTORE_URL).then((fs) => { fsMod = fs; return fs; });
     };
+
+    // ==========================================================
+    // 📱 UTILITÁRIOS MOBILE
+    // ==========================================================
+
+    function forcarPlay(videoEl) {
+        if (!videoEl) return;
+        // 📱 iOS requer play() após interação do usuário ou com srcObject
+        const playPromise = videoEl.play();
+        if (playPromise !== undefined) {
+            playPromise.catch((err) => {
+                // 📱 No iOS, se autoplay falhar, tenta novamente após curto delay
+                if (isIOS || isSafari) {
+                    setTimeout(() => {
+                        videoEl.play().catch(() => {});
+                    }, 100);
+                }
+            });
+        }
+    }
+
+    function detectarOrientacao() {
+        if (window.screen?.orientation) {
+            orientacaoAtual = window.screen.orientation.type.includes('portrait') ? 'portrait' : 'landscape';
+        } else {
+            orientacaoAtual = window.innerHeight > window.innerWidth ? 'portrait' : 'landscape';
+        }
+        if (pipBox) {
+            pipBox.classList.toggle('landscape', orientacaoAtual === 'landscape');
+            pipBox.classList.toggle('portrait', orientacaoAtual === 'portrait');
+        }
+        if (overlay) {
+            overlay.classList.toggle('landscape', orientacaoAtual === 'landscape');
+            overlay.classList.toggle('portrait', orientacaoAtual === 'portrait');
+        }
+    }
+
+    function aplicarViewportFix() {
+        // 📱 Corrige o 100vh no mobile (que inclui a barra de endereço)
+        const vh = window.innerHeight * 0.01;
+        document.documentElement.style.setProperty('--vh', `${vh}px`);
+    }
+
+    function vibrar(pattern) {
+        // 📱 Feedback háptico em mobile
+        if (isMobile && navigator.vibrate) {
+            navigator.vibrate(pattern);
+        }
+    }
+
+    // ==========================================================
+    // 📱 VISIBILITY CHANGE (app em background/foreground)
+    // ==========================================================
+
+    function configurarVisibilityChange() {
+        document.addEventListener('visibilitychange', () => {
+            if (document.hidden) {
+                // 📱 App foi para background
+                estavaEmBackground = true;
+                backgroundTimestamp = Date.now();
+            } else {
+                // 📱 App voltou ao foreground
+                if (estavaEmBackground && salaAtual && peerConnection) {
+                    const tempoFora = Date.now() - backgroundTimestamp;
+                    estavaEmBackground = false;
+
+                    if (tempoFora > 10000) {
+                        // 📱 Se ficou mais de 10s em background, a conexão provavelmente caiu
+                        console.log(`[VideoChamada] Voltou do background após ${tempoFora}ms, reconectando...`);
+                        atualizarTextoStatus('Reconectando após retorno...');
+                        setIndicadorConexao('reconectando');
+                        tentarRenegociacao();
+                    } else if (peerConnection.connectionState === 'failed' || peerConnection.connectionState === 'disconnected') {
+                        tentarRenegociacao();
+                    }
+                }
+            }
+        });
+
+        // 📱 iOS: detectar quando a tela é bloqueada
+        if (isIOS) {
+            window.addEventListener('pagehide', () => {
+                if (salaAtual) {
+                    salvarEstadoVideo();
+                }
+            });
+            window.addEventListener('pageshow', () => {
+                if (salaAtual && peerConnection?.connectionState !== 'connected') {
+                    tentarRenegociacao();
+                }
+            });
+        }
+    }
 
     // ==========================================================
     // PERSISTÊNCIA DE SESSÃO (F5)
@@ -72,7 +202,9 @@ const VideoChamada = (() => {
                 salaAtual,
                 meuPapel,
                 alvoAtual,
-                exibicao: modoPip ? 'pip' : 'modal'
+                exibicao: modoPip ? 'pip' : 'modal',
+                estadoMidia: { ...estadoMidia },
+                timestamp: Date.now()
             }));
         } catch (_) {}
     }
@@ -80,6 +212,91 @@ const VideoChamada = (() => {
     function limparEstadoVideo() {
         sessionStorage.removeItem("video-chamada-estado");
         sessionStorage.removeItem("video-chamada-ativa");
+        limparHeartbeat();
+        limparTimeoutReconexao();
+    }
+
+    // ==========================================================
+    // TIMEOUT E HEARTBEAT
+    // ==========================================================
+
+    function iniciarTimeoutReconexao() {
+        limparTimeoutReconexao();
+        reconexaoTimeout = setTimeout(() => {
+            if (retryCount < MAX_RETRIES) {
+                retryCount++;
+                atualizarTextoStatus(`Tentativa ${retryCount}/${MAX_RETRIES} de reconexão...`);
+                tentarRenegociacao();
+            } else {
+                atualizarTextoStatus('Não foi possível reconectar. Chamada encerrada.');
+                setTimeout(() => encerrarChamada(false), 3000);
+            }
+        }, RECONEXAO_TIMEOUT_MS);
+    }
+
+    function limparTimeoutReconexao() {
+        if (reconexaoTimeout) {
+            clearTimeout(reconexaoTimeout);
+            reconexaoTimeout = null;
+        }
+    }
+
+    function iniciarHeartbeat() {
+        limparHeartbeat();
+        ultimoHeartbeatRemoto = Date.now();
+
+        heartbeatInterval = setInterval(() => {
+            if (!salaAtual || !db) return;
+            getFs().then((fs) => {
+                fs.updateDoc(fs.doc(db, "chamadas", salaAtual), {
+                    [`heartbeat.${meuUser.id}`]: Date.now()
+                }).catch(() => {});
+            });
+        }, HEARTBEAT_INTERVAL);
+
+        heartbeatCheckInterval = setInterval(() => {
+            if (Date.now() - ultimoHeartbeatRemoto > HEARTBEAT_TIMEOUT) {
+                atualizarTextoStatus('Oponente parece ter se desconectado...');
+                setIndicadorConexao('desconectado');
+            }
+        }, HEARTBEAT_INTERVAL);
+    }
+
+    function limparHeartbeat() {
+        if (heartbeatInterval) {
+            clearInterval(heartbeatInterval);
+            heartbeatInterval = null;
+        }
+        if (heartbeatCheckInterval) {
+            clearInterval(heartbeatCheckInterval);
+            heartbeatCheckInterval = null;
+        }
+    }
+
+    function processarHeartbeatRemoto(data) {
+        if (!data?.heartbeat || !meuUser?.id) return;
+        const meuId = meuUser.id;
+        for (const [uid, ts] of Object.entries(data.heartbeat)) {
+            if (uid !== meuId && typeof ts === 'number') {
+                ultimoHeartbeatRemoto = Math.max(ultimoHeartbeatRemoto, ts);
+            }
+        }
+    }
+
+    // ==========================================================
+    // INDICADOR DE CONEXÃO
+    // ==========================================================
+
+    function setIndicadorConexao(estado) {
+        if (!indicadorConexao) return;
+        indicadorConexao.className = 'video-conexao-indicator conexao-' + estado;
+        const labels = {
+            conectado: '● Conectado',
+            reconectando: '◌ Reconectando...',
+            desconectado: '○ Desconectado',
+            fraco: '◐ Conexão fraca'
+        };
+        indicadorConexao.textContent = labels[estado] || '';
     }
 
     // ==========================================================
@@ -87,6 +304,18 @@ const VideoChamada = (() => {
     // ==========================================================
 
     function init() {
+        // 📱 Aplicar fixes de viewport mobile
+        aplicarViewportFix();
+        window.addEventListener('resize', aplicarViewportFix);
+        window.addEventListener('orientationchange', () => {
+            setTimeout(detectarOrientacao, 200);
+            setTimeout(aplicarViewportFix, 200);
+        });
+        detectarOrientacao();
+
+        // 📱 Configurar detecção de background/foreground
+        configurarVisibilityChange();
+
         injetarBotao();
         criarOverlay();
         criarPipBox();
@@ -114,11 +343,16 @@ const VideoChamada = (() => {
         overlay = document.createElement('div');
         overlay.id = 'video-overlay';
         overlay.className = 'video-overlay';
+        // 📱 Adiciona classe mobile para CSS responsivo
+        if (isMobile) overlay.classList.add('is-mobile');
+        if (isIOS) overlay.classList.add('is-ios');
+
         overlay.innerHTML = `
             <div class="video-modal" role="dialog" aria-modal="true">
                 <div class="video-header">
                     <h2>Chamada de Vídeo</h2>
                     <div class="video-header-actions">
+                        <span class="video-conexao-indicator" id="video-conexao-indicator"></span>
                         <button type="button" class="video-minimize" id="video-minimize"
                                 title="Minimizar (Picture-in-Picture)" aria-label="Minimizar chamada">
                             <svg width="16" height="16" viewBox="0 0 24 24" fill="none"
@@ -132,8 +366,14 @@ const VideoChamada = (() => {
                 </div>
 
                 <div class="video-palco">
-                    <video id="video-remoto" class="video-balao video-remoto" autoplay playsinline></video>
-                    <video id="video-local" class="video-balao video-local" autoplay playsinline muted></video>
+                    <video id="video-remoto" class="video-balao video-remoto"
+                           autoplay playsinline muted
+                           x5-playsinline="" webkit-playsinline=""
+                           x5-video-player-type="h5"></video>
+                    <video id="video-local" class="video-balao video-local"
+                           autoplay playsinline muted
+                           x5-playsinline="" webkit-playsinline=""
+                           x5-video-player-type="h5"></video>
                 </div>
 
                 <div class="video-status" id="video-status">Escolha um adversário</div>
@@ -163,6 +403,10 @@ const VideoChamada = (() => {
         btnEncerrar = overlay.querySelector('#video-encerrar');
         btnMutar = overlay.querySelector('#video-mutar');
         btnCamera = overlay.querySelector('#video-camera');
+        indicadorConexao = overlay.querySelector('#video-conexao-indicator');
+
+        // 📱 Garantir que o vídeo remoto NÃO seja muted (senão iOS não toca áudio)
+        if (videoRemoto) videoRemoto.muted = false;
 
         overlay.querySelector('#video-close').addEventListener('click', fechar);
         overlay.querySelector('#video-minimize').addEventListener('click', entrarModoPip);
@@ -177,16 +421,31 @@ const VideoChamada = (() => {
             }
         });
 
-        btnAtender.addEventListener('click', atenderChamada);
-        btnRecusar.addEventListener('click', recusarChamada);
-        btnEncerrar.addEventListener('click', () => encerrarChamada(false));
-        btnMutar.addEventListener('click', toggleMudo);
-        btnCamera.addEventListener('click', toggleCamera);
+        btnAtender.addEventListener('click', () => { vibrar(50); atenderChamada(); });
+        btnRecusar.addEventListener('click', () => { vibrar(100); recusarChamada(); });
+        btnEncerrar.addEventListener('click', () => { vibrar(100); encerrarChamada(false); });
+        btnMutar.addEventListener('click', () => { vibrar(30); toggleMudo(); });
+        btnCamera.addEventListener('click', () => { vibrar(30); toggleCamera(); });
 
-        videoRemoto.addEventListener('dblclick', () => {
-            if (salaAtual && !modoPip) entrarModoPip();
-        });
-        videoRemoto.title = 'Duplo clique para minimizar (Picture-in-Picture)';
+        // 📱 Em mobile, toque longo no vídeo remoto minimiza (em vez de dblclick)
+        if (isMobile) {
+            let longPressTimer = null;
+            videoRemoto.addEventListener('touchstart', (e) => {
+                longPressTimer = setTimeout(() => {
+                    if (salaAtual && !modoPip) {
+                        vibrar(50);
+                        entrarModoPip();
+                    }
+                }, 600);
+            }, { passive: true });
+            videoRemoto.addEventListener('touchend', () => clearTimeout(longPressTimer));
+            videoRemoto.addEventListener('touchmove', () => clearTimeout(longPressTimer));
+        } else {
+            videoRemoto.addEventListener('dblclick', () => {
+                if (salaAtual && !modoPip) entrarModoPip();
+            });
+        }
+        videoRemoto.title = isMobile ? 'Toque longo para minimizar' : 'Duplo clique para minimizar';
     }
 
     function criarPipBox() {
@@ -195,13 +454,21 @@ const VideoChamada = (() => {
         pipBox = document.createElement('div');
         pipBox.id = 'video-pip';
         pipBox.className = 'video-pip';
+        // 📱 Classes mobile
+        if (isMobile) pipBox.classList.add('is-mobile');
+        if (isIOS) pipBox.classList.add('is-ios');
+
         pipBox.setAttribute('role', 'button');
         pipBox.setAttribute('aria-label', 'Voltar para a chamada de vídeo');
-        pipBox.title = 'Clique para voltar à chamada • Arraste para mover';
+        pipBox.title = isMobile ? 'Toque para voltar • Arraste para mover' : 'Clique para voltar • Arraste para mover';
         pipBox.innerHTML = `
             <div class="video-pip-videos">
-                <video class="video-pip-remoto" id="video-pip-remoto" autoplay playsinline></video>
-                <video class="video-pip-local" id="video-pip-local" autoplay playsinline muted></video>
+                <video class="video-pip-remoto" id="video-pip-remoto"
+                       autoplay playsinline muted
+                       x5-playsinline="" webkit-playsinline=""></video>
+                <video class="video-pip-local" id="video-pip-local"
+                       autoplay playsinline muted
+                       x5-playsinline="" webkit-playsinline=""></video>
             </div>
             <div class="video-pip-overlay">
                 <span class="video-pip-badge" id="video-pip-badge">📹</span>
@@ -215,6 +482,9 @@ const VideoChamada = (() => {
         pipStatus = pipBox.querySelector('#video-pip-status');
         pipBadge = pipBox.querySelector('#video-pip-badge');
 
+        // 📱 No PiP, vídeo remoto NÃO pode ser muted
+        if (pipVideo) pipVideo.muted = false;
+
         restaurarPosicaoPip();
         configurarDragPip();
 
@@ -223,12 +493,15 @@ const VideoChamada = (() => {
                 pipBox.dataset.arrastou = '0';
                 return;
             }
+            vibrar(30);
             sairModoPip();
         });
+
+        detectarOrientacao();
     }
 
     // ==========================================================
-    // ARRASTAR / SOLTAR O PiP
+    // ARRASTAR / SOLTAR O PiP (touch + mouse)
     // ==========================================================
 
     function configurarDragPip() {
@@ -287,6 +560,10 @@ const VideoChamada = (() => {
             pointerId = null;
             if (moveu) {
                 salvarPosicaoPip();
+                // 📱 Snap to edge em mobile (estilo WhatsApp/Meet)
+                if (isMobile) {
+                    snapPipToEdge();
+                }
                 setTimeout(() => { pipBox.dataset.arrastou = '0'; }, 0);
             }
         };
@@ -312,7 +589,8 @@ const VideoChamada = (() => {
             finalizarDrag();
         });
 
-        window.addEventListener('resize', () => {
+        // 📱 Ajustar PiP quando viewport muda (teclado, rotação, etc)
+        const ajustarPipNoResize = () => {
             if (!pipBox.classList.contains('show')) return;
             const rect = pipBox.getBoundingClientRect();
             if (rect.right > window.innerWidth) {
@@ -321,7 +599,45 @@ const VideoChamada = (() => {
             if (rect.bottom > window.innerHeight) {
                 pipBox.style.top = (window.innerHeight - rect.height - 8) + 'px';
             }
+            if (rect.left < 0) {
+                pipBox.style.left = '8px';
+            }
+            if (rect.top < 0) {
+                pipBox.style.top = '8px';
+            }
+        };
+
+        window.addEventListener('resize', ajustarPipNoResize);
+        window.addEventListener('orientationchange', () => {
+            setTimeout(ajustarPipNoResize, 300);
         });
+        // 📱 Visual Viewport API (teclado virtual no iOS/Android)
+        if (window.visualViewport) {
+            window.visualViewport.addEventListener('resize', ajustarPipNoResize);
+        }
+    }
+
+    // 📱 NOVO: Snap PiP para borda da tela (estilo WhatsApp)
+    function snapPipToEdge() {
+        if (!pipBox) return;
+        const rect = pipBox.getBoundingClientRect();
+        const centerX = rect.left + rect.width / 2;
+        const metadeTela = window.innerWidth / 2;
+
+        pipBox.style.transition = 'left 0.2s ease, top 0.2s ease';
+        if (centerX < metadeTela) {
+            pipBox.style.left = '8px';
+        } else {
+            pipBox.style.left = (window.innerWidth - rect.width - 8) + 'px';
+        }
+        // Garantir que não saia da tela verticalmente
+        const novoTop = Math.max(8, Math.min(rect.top, window.innerHeight - rect.height - 8));
+        pipBox.style.top = novoTop + 'px';
+
+        setTimeout(() => {
+            pipBox.style.transition = '';
+            salvarPosicaoPip();
+        }, 250);
     }
 
     function salvarPosicaoPip() {
@@ -342,8 +658,8 @@ const VideoChamada = (() => {
             if (typeof left !== 'number' || typeof top !== 'number') return;
             requestAnimationFrame(() => {
                 const rect = pipBox.getBoundingClientRect();
-                const w = rect.width || 220;
-                const h = rect.height || 150;
+                const w = rect.width || (isMobile ? 140 : 220);
+                const h = rect.height || (isMobile ? 200 : 150);
                 const safeLeft = Math.max(8, Math.min(left, window.innerWidth - w - 8));
                 const safeTop = Math.max(8, Math.min(top, window.innerHeight - h - 8));
                 pipBox.style.left = safeLeft + 'px';
@@ -423,14 +739,16 @@ const VideoChamada = (() => {
         if (!overlay) criarOverlay();
         if (!pipBox) criarPipBox();
 
-        // Se já está em chamada ativa, apenas expande do PiP
         if (salaAtual && peerConnection) {
             sairModoPip();
             return;
         }
 
         overlay.classList.add('show');
-        document.body.style.overflow = 'hidden';
+        // 📱 No mobile, não bloquear scroll do body (causa bugs com teclado)
+        if (!isMobile) {
+            document.body.style.overflow = 'hidden';
+        }
         modoPip = false;
         if (pipBox) pipBox.classList.remove('show');
 
@@ -478,8 +796,14 @@ const VideoChamada = (() => {
 
         modoPip = true;
 
-        if (pipVideo) pipVideo.srcObject = remoteStream || videoRemoto.srcObject || null;
-        if (pipVideoLocal) pipVideoLocal.srcObject = localStream || videoLocal.srcObject || null;
+        if (pipVideo) {
+            pipVideo.srcObject = remoteStream || videoRemoto.srcObject || null;
+            forcarPlay(pipVideo);
+        }
+        if (pipVideoLocal) {
+            pipVideoLocal.srcObject = localStream || videoLocal.srcObject || null;
+            forcarPlay(pipVideoLocal);
+        }
         if (videoRemoto) videoRemoto.srcObject = null;
         if (videoLocal) videoLocal.srcObject = null;
 
@@ -492,17 +816,21 @@ const VideoChamada = (() => {
     function sairModoPip() {
         modoPip = false;
 
-        if (videoRemoto) videoRemoto.srcObject = remoteStream || pipVideo?.srcObject || null;
+        if (videoRemoto) {
+            videoRemoto.srcObject = remoteStream || pipVideo?.srcObject || null;
+            forcarPlay(videoRemoto);
+        }
         if (videoLocal) {
             videoLocal.srcObject = localStream || pipVideoLocal?.srcObject || null;
             if (localStream) videoLocal.style.display = 'block';
+            forcarPlay(videoLocal);
         }
         if (pipVideo) pipVideo.srcObject = null;
         if (pipVideoLocal) pipVideoLocal.srcObject = null;
 
         if (pipBox) pipBox.classList.remove('show');
         overlay.classList.add('show');
-        document.body.style.overflow = 'hidden';
+        if (!isMobile) document.body.style.overflow = 'hidden';
         salvarEstadoVideo();
     }
 
@@ -522,7 +850,6 @@ const VideoChamada = (() => {
             try { peerConnection.close(); } catch (_) {}
         }
         candidatosProcessados.clear();
-        filaCandidatosRemotos = [];
         peerConnection = new RTCPeerConnection(ICE_SERVERS);
 
         if (localStream) {
@@ -531,25 +858,57 @@ const VideoChamada = (() => {
             });
         }
 
+        peerConnection.onconnectionstatechange = () => {
+            const state = peerConnection?.connectionState;
+            switch (state) {
+                case 'connected':
+                    setIndicadorConexao('conectado');
+                    retryCount = 0;
+                    limparTimeoutReconexao();
+                    break;
+                case 'disconnected':
+                    setIndicadorConexao('fraco');
+                    break;
+                case 'failed':
+                    setIndicadorConexao('desconectado');
+                    if (salaAtual && !encerrando) {
+                        atualizarTextoStatus('Conexão perdida. Tentando reconectar...');
+                        setIndicadorConexao('reconectando');
+                        tentarRenegociacao();
+                    }
+                    break;
+            }
+        };
+
+        peerConnection.oniceconnectionstatechange = () => {
+            const state = peerConnection?.iceConnectionState;
+            if (state === 'checking') setIndicadorConexao('reconectando');
+            else if (state === 'connected' || state === 'completed') setIndicadorConexao('conectado');
+            else if (state === 'disconnected') setIndicadorConexao('fraco');
+            else if (state === 'failed') setIndicadorConexao('desconectado');
+        };
+
         peerConnection.ontrack = (event) => {
             remoteStream = event.streams[0];
             if (modoPip) {
                 if (pipVideo) {
                     pipVideo.srcObject = remoteStream;
-                    pipVideo.play().catch(() => {});
+                    forcarPlay(pipVideo);
                 }
             } else {
                 videoRemoto.srcObject = remoteStream;
                 videoRemoto.style.display = 'block';
-                videoRemoto.play().catch(() => {});
+                forcarPlay(videoRemoto);
             }
             atualizarTextoStatus('Chamada ativa');
+            setIndicadorConexao('conectado');
         };
 
         peerConnection.onicecandidate = (event) => {
             if (event.candidate && salaAtual) {
                 const candJson = event.candidate.toJSON();
                 candJson._from = meuUser?.id || '';
+                candJson._ts = Date.now();
                 getFs().then((fs) => {
                     fs.updateDoc(fs.doc(db, "chamadas", salaAtual), {
                         candidates: fs.arrayUnion(candJson)
@@ -562,9 +921,14 @@ const VideoChamada = (() => {
     function processarCandidatosRemotos(candidates) {
         if (!Array.isArray(candidates) || !peerConnection) return;
 
-        // Se remoteDescription ainda não foi definido, guarda na fila para aplicar logo depois
         if (!peerConnection.remoteDescription) {
-            filaCandidatosRemotos = candidates;
+            candidates.forEach((c) => {
+                if (!c || c._from === meuUser?.id) return;
+                const chave = `${c.candidate}_${c.sdpMid}_${c.sdpMLineIndex}`;
+                if (!candidatosProcessados.has(chave)) {
+                    filaCandidatosRemotos.push(c);
+                }
+            });
             return;
         }
 
@@ -577,13 +941,62 @@ const VideoChamada = (() => {
             if (candidatosProcessados.has(chave)) return;
             candidatosProcessados.add(chave);
             peerConnection.addIceCandidate(new RTCIceCandidate(c))
-                .catch(err => console.error('Erro ao adicionar ICE candidate:', err));
+                .catch(err => console.warn('ICE candidate skipped:', err.message));
         });
     }
 
     // ==========================================================
-    // OUVINTE UNIFICADO DA SALA (SUPORTA RENEGOCIAÇÃO APÓS F5)
+    // RENEGOCIAÇÃO COM RETRY
     // ==========================================================
+
+    async function tentarRenegociacao() {
+        if (!salaAtual || !db || encerrando) return;
+        if (retryCount >= MAX_RETRIES) {
+            atualizarTextoStatus('Não foi possível reconectar. Chamada encerrada.');
+            setTimeout(() => encerrarChamada(false), 3000);
+            return;
+        }
+
+        retryCount++;
+        setIndicadorConexao('reconectando');
+        atualizarTextoStatus(`Reconectando... (tentativa ${retryCount}/${MAX_RETRIES})`);
+
+        try {
+            criarPeerConnection();
+
+            const novaOffer = await peerConnection.createOffer({ iceRestart: true });
+            await peerConnection.setLocalDescription(novaOffer);
+
+            const renegId = 'reneg_' + meuUser.id + '_' + Date.now();
+            ultimaRenegociacaoProcessada = renegId;
+            candidatosProcessados.clear();
+
+            const fs = await getFs();
+            const { doc, updateDoc } = fs;
+
+            await updateDoc(doc(db, "chamadas", salaAtual), {
+                renegociacao: {
+                    id: renegId,
+                    por: meuUser.id,
+                    offer: { type: novaOffer.type, sdp: novaOffer.sdp },
+                    em: Date.now()
+                },
+                answer: null,
+                candidates: [],
+                status: 'ativa'
+            });
+
+            iniciarTimeoutReconexao();
+        } catch (err) {
+            console.error('Erro na renegociação:', err);
+            setTimeout(() => tentarRenegociacao(), RETRY_DELAY);
+        }
+    }
+
+    // ==========================================================
+    // OUVINTE DA SALA
+    // ==========================================================
+
     function escutarSalaChamada(salaId) {
         if (unsubSala) {
             try { unsubSala(); } catch (_) {}
@@ -608,7 +1021,8 @@ const VideoChamada = (() => {
                     return;
                 }
 
-                // 1. Se o outro lado recarregou a página (F5) e enviou uma nova offer de renegociação
+                processarHeartbeatRemoto(data);
+
                 if (data.renegociacao &&
                     data.renegociacao.por !== meuUser?.id &&
                     data.renegociacao.id !== ultimaRenegociacaoProcessada &&
@@ -616,6 +1030,7 @@ const VideoChamada = (() => {
 
                     ultimaRenegociacaoProcessada = data.renegociacao.id;
                     atualizarTextoStatus('Reconectando vídeo...');
+                    setIndicadorConexao('reconectando');
 
                     try {
                         criarPeerConnection();
@@ -638,9 +1053,7 @@ const VideoChamada = (() => {
                     return;
                 }
 
-                // 2. Recebe answer (inicial ou de renegociação)
                 if (data.answer && peerConnection && peerConnection.signalingState === 'have-local-offer') {
-                    // ✅ Ignora answer velho se estamos aguardando resposta de uma renegociação específica
                     if (ultimaRenegociacaoProcessada && data.answerParaRenegociacao !== ultimaRenegociacaoProcessada) {
                         return;
                     }
@@ -651,6 +1064,8 @@ const VideoChamada = (() => {
                             await peerConnection.setRemoteDescription(
                                 new RTCSessionDescription(data.answer)
                             );
+                            limparTimeoutReconexao();
+                            retryCount = 0;
                             processarCandidatosRemotos(data.candidates);
                         } catch (err) {
                             console.error('Erro ao definir remote description:', err);
@@ -658,7 +1073,6 @@ const VideoChamada = (() => {
                     }
                 }
 
-                // 3. Processa candidatos ICE remotos
                 processarCandidatosRemotos(data.candidates);
 
                 if (data.status === 'ativa') {
@@ -674,8 +1088,9 @@ const VideoChamada = (() => {
     }
 
     // ==========================================================
-    // RECONEXÃO AUTOMÁTICA APÓS F5
+    // RECONEXÃO APÓS F5
     // ==========================================================
+
     async function reconectarChamadaAposReload() {
         const salvo = sessionStorage.getItem("video-chamada-estado");
         if (!salvo || !db || !meuUser?.id) return;
@@ -683,6 +1098,11 @@ const VideoChamada = (() => {
         let st;
         try { st = JSON.parse(salvo); } catch (_) { limparEstadoVideo(); return; }
         if (!st?.salaAtual || !st?.meuPapel) { limparEstadoVideo(); return; }
+
+        if (st.timestamp && (Date.now() - st.timestamp > 120000)) {
+            limparEstadoVideo();
+            return;
+        }
 
         try {
             const fs = await getFs();
@@ -697,8 +1117,12 @@ const VideoChamada = (() => {
             salaAtual = st.salaAtual;
             meuPapel = st.meuPapel;
             alvoAtual = st.alvoAtual || null;
+            retryCount = 0;
 
-            // Restaura a UI exatamente no modo em que estava (PiP ou Modal Expandido)
+            if (st.estadoMidia) {
+                estadoMidia = { ...st.estadoMidia };
+            }
+
             overlay.querySelector('#video-adversarios').style.display = 'none';
             btnAtender.style.display = 'none';
             btnRecusar.style.display = 'none';
@@ -711,33 +1135,51 @@ const VideoChamada = (() => {
             } else {
                 modoPip = false;
                 overlay.classList.add('show');
-                document.body.style.overflow = 'hidden';
+                if (!isMobile) document.body.style.overflow = 'hidden';
             }
 
             atualizarTextoStatus('Reconectando vídeo...');
+            setIndicadorConexao('reconectando');
 
-            // ✅ 1. Aguarda 300ms para o navegador liberar a câmera da página anterior
-            await new Promise((r) => setTimeout(r, 300));
+            // 📱 No mobile, delay maior para garantir liberação da câmera
+            await new Promise((r) => setTimeout(r, isMobile ? 800 : 300));
 
-            // ✅ 2. Religa câmera e microfone e força o play() no vídeo local
-            localStream = await navigator.mediaDevices.getUserMedia({ video: true, audio: true });
+            // 📱 No iOS, precisa pedir câmera frontal explicitamente
+            const constraints = isIOS
+                ? { video: { facingMode: 'user' }, audio: true }
+                : { video: true, audio: true };
+
+            localStream = await navigator.mediaDevices.getUserMedia(constraints);
+
+            // Aplicar estado de mídia restaurado
+            if (estadoMidia.mudo) {
+                const audioTrack = localStream.getAudioTracks()[0];
+                if (audioTrack) audioTrack.enabled = false;
+                btnMutar.textContent = '🎤 Ativar';
+            }
+            if (estadoMidia.cameraOff) {
+                const videoTrack = localStream.getVideoTracks()[0];
+                if (videoTrack) videoTrack.enabled = false;
+                btnCamera.textContent = '📷 Ativar';
+            }
+
             if (modoPip) {
                 if (pipVideoLocal) {
                     pipVideoLocal.srcObject = localStream;
-                    pipVideoLocal.play().catch(() => {});
+                    forcarPlay(pipVideoLocal);
                 }
             } else {
                 videoLocal.srcObject = localStream;
                 videoLocal.style.display = 'block';
-                videoLocal.play().catch(() => {});
+                forcarPlay(videoLocal);
             }
 
-            // ✅ 3. Cria PeerConnection e ativa o ouvinte ANTES de enviar a oferta de renegociação
             criarPeerConnection();
             salvarEstadoVideo();
             escutarSalaChamada(salaAtual);
+            iniciarHeartbeat();
 
-            const novaOffer = await peerConnection.createOffer();
+            const novaOffer = await peerConnection.createOffer({ iceRestart: true });
             await peerConnection.setLocalDescription(novaOffer);
 
             const renegId = 'reneg_' + meuUser.id + '_' + Date.now();
@@ -755,15 +1197,25 @@ const VideoChamada = (() => {
                 status: 'ativa'
             });
 
+            iniciarTimeoutReconexao();
+
         } catch (err) {
             console.error('Erro ao reconectar chamada após F5:', err);
-            atualizarTextoStatus('Falha ao reconectar câmera/microfone.');
+            if (err.name === 'NotAllowedError') {
+                atualizarTextoStatus('Permissão de câmera/microfone negada. Toque para permitir.');
+            } else if (err.name === 'NotFoundError') {
+                atualizarTextoStatus('Câmera/microfone não encontrado no dispositivo.');
+            } else {
+                atualizarTextoStatus('Falha ao reconectar. Tentando novamente...');
+                setTimeout(() => reconectarChamadaAposReload(), 2000);
+            }
         }
     }
 
-     // ==========================================================
+    // ==========================================================
     // INICIAR CHAMADA
     // ==========================================================
+
     async function iniciarChamada(alvo) {
         if (!db || !meuUser?.id) return;
 
@@ -772,22 +1224,33 @@ const VideoChamada = (() => {
         salaAtual = 'chamada_' + meuUser.id + '_' + Date.now();
         ultimaRenegociacaoProcessada = null;
         ultimoAnswerProcessado = null;
+        retryCount = 0;
+        filaCandidatosRemotos = [];
 
         overlay.querySelector('#video-adversarios').style.display = 'none';
         atualizarTextoStatus(`Ligando para ${alvo.name}...`);
+        setIndicadorConexao('reconectando');
         btnEncerrar.style.display = 'inline-block';
 
         try {
-            localStream = await navigator.mediaDevices.getUserMedia({ video: true, audio: true });
+            // 📱 No iOS, pedir câmera frontal
+            const constraints = isIOS
+                ? { video: { facingMode: 'user' }, audio: true }
+                : { video: true, audio: true };
+
+            localStream = await navigator.mediaDevices.getUserMedia(constraints);
             videoLocal.srcObject = localStream;
             videoLocal.style.display = 'block';
-            videoLocal.play().catch(() => {});
+            forcarPlay(videoLocal);
         } catch (e) {
             console.error('Erro getUserMedia (iniciar):', e);
             if (e.name === 'NotAllowedError' || e.name === 'PermissionDeniedError') {
-                atualizarTextoStatus('Permissão negada. Libere câmera/microfone nas configurações do navegador.');
+                atualizarTextoStatus('Permissão negada. Libere câmera/microfone nas configurações.');
             } else if (e.name === 'NotFoundError' || e.name === 'DevicesNotFoundError') {
                 atualizarTextoStatus('Nenhuma câmera/microfone encontrado.');
+            } else if (e.name === 'NotReadableError') {
+                // 📱 Comum no mobile quando outro app está usando a câmera
+                atualizarTextoStatus('Câmera em uso por outro aplicativo. Feche outros apps e tente novamente.');
             } else {
                 atualizarTextoStatus('Erro ao acessar câmera/microfone.');
             }
@@ -816,6 +1279,7 @@ const VideoChamada = (() => {
             renegociacao: null,
             answerParaRenegociacao: null,
             candidates: [],
+            heartbeat: { [meuUser.id]: Date.now() },
             status: 'chamando',
             criadaEm: Date.now()
         });
@@ -860,6 +1324,10 @@ const VideoChamada = (() => {
                             abrir();
                         }
 
+                        // 📱 Vibrar ao receber chamada
+                        vibrar([200, 100, 200]);
+
+                        overlay.querySelector('#video-adversarios').style.display = 'none';
                         alvoAtual = { id: chamada.callerId, name: chamada.callerNome };
                         salaAtual = chamada.id;
                         meuPapel = 'callee';
@@ -886,17 +1354,26 @@ const VideoChamada = (() => {
         meuPapel = 'callee';
         ultimaRenegociacaoProcessada = null;
         ultimoAnswerProcessado = null;
+        retryCount = 0;
+        filaCandidatosRemotos = [];
 
         try {
-            localStream = await navigator.mediaDevices.getUserMedia({ video: true, audio: true });
+            const constraints = isIOS
+                ? { video: { facingMode: 'user' }, audio: true }
+                : { video: true, audio: true };
+
+            localStream = await navigator.mediaDevices.getUserMedia(constraints);
             videoLocal.srcObject = localStream;
             videoLocal.style.display = 'block';
+            forcarPlay(videoLocal);
         } catch (e) {
             console.error('Erro getUserMedia (atender):', e);
             if (e.name === 'NotAllowedError' || e.name === 'PermissionDeniedError') {
-                atualizarTextoStatus('Permissão negada. Libere câmera/microfone nas configurações do navegador.');
-            } else if (e.name === 'NotFoundError' || e.name === 'DevicesNotFoundError') {
+                atualizarTextoStatus('Permissão negada. Libere câmera/microfone nas configurações.');
+            } else if (e.name === 'NotFoundError') {
                 atualizarTextoStatus('Nenhuma câmera/microfone encontrado.');
+            } else if (e.name === 'NotReadableError') {
+                atualizarTextoStatus('Câmera em uso por outro aplicativo.');
             } else {
                 atualizarTextoStatus('Erro ao acessar câmera/microfone.');
             }
@@ -924,22 +1401,25 @@ const VideoChamada = (() => {
 
         await updateDoc(doc(db, "chamadas", salaAtual), {
             answer: { type: answer.type, sdp: answer.sdp },
+            heartbeat: { [meuUser.id]: Date.now() },
             status: 'ativa'
         });
 
         btnAtender.style.display = 'none';
         btnRecusar.style.display = 'none';
+        overlay.querySelector('#video-adversarios').style.display = 'none';
         btnEncerrar.style.display = 'inline-block';
         btnMutar.style.display = 'inline-block';
         btnCamera.style.display = 'inline-block';
         atualizarTextoStatus('Chamada ativa');
 
+        iniciarHeartbeat();
         salvarEstadoVideo();
         escutarSalaChamada(salaAtual);
     }
 
     // ==========================================================
-    // RECUSAR CHAMADA
+    // RECUSAR / ENCERRAR
     // ==========================================================
 
     function recusarChamada() {
@@ -949,10 +1429,6 @@ const VideoChamada = (() => {
         });
         encerrarChamada(true);
     }
-
-    // ==========================================================
-    // ENCERRAR CHAMADA
-    // ==========================================================
 
     function encerrarChamada(remoto = false) {
         if (encerrando) return;
@@ -975,9 +1451,7 @@ const VideoChamada = (() => {
             videoLocal.srcObject = null;
             videoLocal.style.display = 'none';
         }
-        if (videoRemoto) {
-            videoRemoto.srcObject = null;
-        }
+        if (videoRemoto) videoRemoto.srcObject = null;
         if (pipVideo) pipVideo.srcObject = null;
         if (pipVideoLocal) pipVideoLocal.srcObject = null;
 
@@ -1006,8 +1480,11 @@ const VideoChamada = (() => {
         alvoAtual = null;
         modoPip = false;
         candidatosProcessados.clear();
+        filaCandidatosRemotos = [];
         ultimaRenegociacaoProcessada = null;
         ultimoAnswerProcessado = null;
+        retryCount = 0;
+        estadoMidia = { mudo: false, cameraOff: false };
 
         if (pipBox) pipBox.classList.remove('show');
 
@@ -1018,6 +1495,7 @@ const VideoChamada = (() => {
             btnEncerrar.style.display = 'none';
             btnMutar.style.display = 'none';
             btnCamera.style.display = 'none';
+            setIndicadorConexao('');
             atualizarTextoStatus(remoto ? 'Chamada encerrada pelo oponente' : 'Escolha um usuário para ligar');
             if (overlay.classList.contains('show')) {
                 carregarAdversarios();
@@ -1036,10 +1514,12 @@ const VideoChamada = (() => {
         const audioTrack = localStream.getAudioTracks()[0];
         if (audioTrack) {
             audioTrack.enabled = !audioTrack.enabled;
+            estadoMidia.mudo = !audioTrack.enabled;
             btnMutar.textContent = audioTrack.enabled ? '🎤 Mudo' : '🎤 Ativar';
             if (pipBadge) {
                 pipBadge.textContent = audioTrack.enabled ? '📹' : '🔇';
             }
+            salvarEstadoVideo();
         }
     }
 
@@ -1048,7 +1528,9 @@ const VideoChamada = (() => {
         const videoTrack = localStream.getVideoTracks()[0];
         if (videoTrack) {
             videoTrack.enabled = !videoTrack.enabled;
+            estadoMidia.cameraOff = !videoTrack.enabled;
             btnCamera.textContent = videoTrack.enabled ? '📷 Câmera' : '📷 Ativar';
+            salvarEstadoVideo();
         }
     }
 
