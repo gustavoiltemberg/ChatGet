@@ -94,10 +94,6 @@ const JogoVelha = (() => {
         injetarBotao();
         criarOverlay();
         criarPip();
-
-        // ✅ Restaura o PiP do modo vs CPU ou avisa se o Online foi encerrado pelo F5
-        restaurarEstadoPipAposReload();
-
     }
 
     function injetarBotao() {
@@ -416,10 +412,10 @@ const JogoVelha = (() => {
         if (!ov) return;
 
         modoPipVelha = false;
-        sessionStorage.removeItem("velha-pip-estado"); // ✅ 
         if (pip) pip.classList.remove('show');
         ov.classList.add('show');
         document.body.style.overflow = 'hidden';
+        salvarEstadoPipVelha(); // ✅ 
     }
 
     function configurarDragPipVelha(pipBox) {
@@ -584,14 +580,17 @@ const JogoVelha = (() => {
     }
 
     function salvarEstadoPipVelha() {
-        if (!modoPipVelha) {
+        const modalAberto = overlay && overlay.classList.contains('show');
+        if (!modoPipVelha && !modalAberto) {
             sessionStorage.removeItem("velha-pip-estado");
             return;
         }
         try {
+            const exibicao = modoPipVelha ? 'pip' : 'modal';
             if (modo === 'cpu') {
                 sessionStorage.setItem("velha-pip-estado", JSON.stringify({
                     modo: 'cpu',
+                    exibicao,
                     tabuleiro,
                     jogadorAtual,
                     jogoAtivo,
@@ -603,6 +602,7 @@ const JogoVelha = (() => {
             } else if (modo === 'pvp-online' && salaAtual && meuSimbolo) {
                 sessionStorage.setItem("velha-pip-estado", JSON.stringify({
                     modo: 'pvp-online',
+                    exibicao,
                     salaAtual,
                     meuSimbolo,
                     oponenteNome
@@ -613,14 +613,14 @@ const JogoVelha = (() => {
         } catch (_) {}
     }
 
-    function restaurarEstadoPipAposReload() {
+        function restaurarEstadoPipAposReload() {
         const salvo = sessionStorage.getItem("velha-pip-estado");
         if (!salvo) return;
 
         try {
             const st = JSON.parse(salvo);
 
-            // 1. Restauração imediata do modo vs CPU
+            // 1. Restauração imediata do modo vs CPU (Modal ou PiP)
             if (st.modo === 'cpu') {
                 modo = 'cpu';
                 tabuleiro = Array.isArray(st.tabuleiro) ? st.tabuleiro : Array(9).fill(null);
@@ -656,8 +656,15 @@ const JogoVelha = (() => {
                 atualizarBotaoDesistir();
                 atualizarStatus();
 
-                entrarModoPipVelha();
+                // ✅ Reabre no mesmo formato em que estava (PiP ou Modal grande)
+                if (st.exibicao === 'pip') {
+                    entrarModoPipVelha();
+                } else {
+                    overlay.classList.add('show');
+                    document.body.style.overflow = 'hidden';
+                }
 
+                // Se estava na vez da CPU ao dar F5, retoma a jogada dela
                 if (jogoAtivo && jogadorAtual === 'O') {
                     setTimeout(jogadaCPU, 500);
                 }
@@ -667,7 +674,7 @@ const JogoVelha = (() => {
         }
     }
 
-    // ✅ Nova função: Reconecta o PiP Online assim que o Firebase autentica após o F5
+    // ✅ Reconecta o modo Online (Modal ou PiP) — aguenta infinitos F5 seguidos
     function reconectarPipOnlineAposReload() {
         const salvo = sessionStorage.getItem("velha-pip-estado");
         if (!salvo || !db || !meuUser?.id) return;
@@ -699,8 +706,18 @@ const JogoVelha = (() => {
                     info.style.display = 'block';
                     info.classList.remove('encerrada');
 
+                    // ✅ 1º: Ativa o Modal ou PiP ANTES de aplicarEstadoRemoto()
+                    if (st.exibicao === 'pip') {
+                        entrarModoPipVelha();
+                    } else {
+                        modoPipVelha = false;
+                        overlay.classList.add('show');
+                        document.body.style.overflow = 'hidden';
+                    }
+
+                    // ✅ 2º: Aplica os dados da sala e garante que o estado continue salvo para os próximos F5
                     aplicarEstadoRemoto(snap.data());
-                    entrarModoPipVelha();
+                    salvarEstadoPipVelha();
 
                     if (unsubSala) { try { unsubSala(); } catch (_) {} }
                     unsubSala = onSnapshot(doc(db, "velha_partidas", salaAtual), (snap2) => {
@@ -713,7 +730,7 @@ const JogoVelha = (() => {
                         }
                         aplicarEstadoRemoto(snap2.data());
                     });
-                }).catch(() => sessionStorage.removeItem("velha-pip-estado"));
+                }).catch(() => {}); // ✅ Não apaga em falha temporária de rede
             }).catch(() => {});
         } catch (_) {
             sessionStorage.removeItem("velha-pip-estado");
@@ -729,6 +746,7 @@ const JogoVelha = (() => {
         import(FIRESTORE_URL).then((fs) => {
             fsMod = fs;
             escutarConvites();
+            restaurarEstadoPipAposReload();   // ✅
             reconectarPipOnlineAposReload(); // ✅
         }).catch((err) => console.error('[JogoVelha] erro ao carregar Firestore:', err));
     }
@@ -1060,6 +1078,7 @@ const JogoVelha = (() => {
                 info.textContent = `Você é ${meuSimbolo} — oponente: ${formatarNome(oponenteNome)}`;
                 limparTabuleiro();
                 atualizarStatus(`Sua vez (${meuSimbolo})`);
+                salvarEstadoPipVelha();
                 unsubSala = onSnapshot(doc(db, "velha_partidas", salaId), (snap2) => {
                     if (!snap2.exists()) return;
                     aplicarEstadoRemoto(snap2.data());
@@ -1171,6 +1190,7 @@ const JogoVelha = (() => {
         atualizarBotaoDificuldade();
         atualizarBotaoDesistir();
         if (modoPipVelha) renderizarPip();
+        salvarEstadoPipVelha(); // ✅
     }
 
     function sairDaSalaOnline(silencioso = false) {
@@ -1288,10 +1308,8 @@ const JogoVelha = (() => {
         if (jogadorAtual === 'O' && modo === 'cpu') {
             setTimeout(jogadaCPU, 450);
         }
-        if (modoPipVelha) {
-            renderizarPip();
-            salvarEstadoPipVelha(); // ✅ 
-        }
+        if (modoPipVelha) renderizarPip();
+        salvarEstadoPipVelha();
     }
 
     // ---------- VOTO DE RESET ONLINE ----------
@@ -1418,10 +1436,8 @@ const JogoVelha = (() => {
         atualizarBotaoDificuldade();
         atualizarBotaoReset();
         atualizarBotaoDesistir();
-        if (modoPipVelha) {
-            renderizarPip();
-            salvarEstadoPipVelha(); // ✅ 
-        }
+        if (modoPipVelha) renderizarPip();
+        salvarEstadoPipVelha();
     }
 
     function renderizarCelula(index, jogador) {

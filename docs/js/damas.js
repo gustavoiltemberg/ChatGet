@@ -592,6 +592,7 @@ export const iniciarJogoDamas = (db, user) => {
         btnOpen.title = "Abrir jogo de Damas";
         headerScroll.insertBefore(btnOpen, headerScroll.firstChild);
         btnOpen.addEventListener("click", () => {
+            sessionStorage.setItem("damas-estado-ui", "modal"); // ✅
             sairModoPipDamas();
         });
     }
@@ -632,7 +633,7 @@ export const iniciarJogoDamas = (db, user) => {
         document.getElementById("damas-close-btn").addEventListener("click", () => {
             modal.classList.remove("show");
             modoPipDamas = false;
-            sessionStorage.removeItem("damas-pip-ativo"); // ✅
+            sessionStorage.removeItem("damas-estado-ui"); // ✅ 
             document.getElementById("damas-pip")?.classList.remove("show");
             document.body.style.overflow = "";
         });
@@ -680,7 +681,7 @@ export const iniciarJogoDamas = (db, user) => {
         const pip = document.getElementById("damas-pip");
         if (!modal || !pip) return;
         modoPipDamas = true;
-        sessionStorage.setItem("damas-pip-ativo", "1"); // ✅ 
+        sessionStorage.setItem("damas-estado-ui", "pip"); // ✅ 
         modal.classList.remove("show");
         document.body.style.overflow = "";
         pip.classList.add("show");
@@ -692,7 +693,7 @@ export const iniciarJogoDamas = (db, user) => {
         const pip = document.getElementById("damas-pip");
         if (!modal) return;
         modoPipDamas = false;
-        sessionStorage.removeItem("damas-pip-ativo"); // ✅
+        sessionStorage.setItem("damas-estado-ui", "modal"); // ✅ 
         if (pip) pip.classList.remove("show");
         modal.classList.add("show");
         document.body.style.overflow = "hidden";
@@ -1174,13 +1175,19 @@ export const iniciarJogoDamas = (db, user) => {
 
             estadoAtual = novoEstado;
 
-            // ✅ ADICIONE ESTE BLOCO: Restaura o PiP após F5 se a mesa ainda estiver ativa
-            if (sessionStorage.getItem("damas-pip-ativo") === "1" && !modoPipDamas) {
+            // ✅ Restaura o jogo após F5 tanto no modo PiP quanto no Modal Grande
+            const uiSalva = sessionStorage.getItem("damas-estado-ui");
+            if (uiSalva && !modoPipDamas && !document.getElementById("damas-modal")?.classList.contains("show")) {
                 if (novoEstado && (novoEstado.status === "jogando" || novoEstado.status === "aguardando")) {
-                    entrarModoPipDamas();
-                    return; // entrarModoPipDamas já chama renderizar()
+                    if (uiSalva === "pip") {
+                        entrarModoPipDamas();
+                        return;
+                    } else if (uiSalva === "modal") {
+                        sairModoPipDamas();
+                        return;
+                    }
                 } else {
-                    sessionStorage.removeItem("damas-pip-ativo");
+                    sessionStorage.removeItem("damas-estado-ui");
                 }
             }
 
