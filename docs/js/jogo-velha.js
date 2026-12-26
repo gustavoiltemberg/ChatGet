@@ -99,7 +99,7 @@ const JogoVelha = (() => {
         // ✅ Garante aviso ao oponente se fechar/atualizar a página (F5) durante o jogo
         const aoSairDaPagina = () => {
             if (salaAtual && db && fsMod) {
-                const { doc, updateDoc } = fsMod;
+                const { doc, updateDoc, addDoc, collection } = fsMod;
                 const nomeFormatado = formatarNome(meuUser?.name || meuNome);
                 updateDoc(doc(db, "velha_partidas", salaAtual), {
                     status: 'encerrada',
@@ -107,6 +107,14 @@ const JogoVelha = (() => {
                     encerradaEm: Date.now(),
                     resetVotos: {}
                 }).catch(() => {});
+
+                if (statusSalaAtual === 'jogando' || statusSalaAtual === 'finalizada') {
+                    addDoc(collection(db, "mensagens"), {
+                        isSystem: true,
+                        content: `# ${nomeFormatado} saiu e encerrou a partida de Jogo da Velha`,
+                        timestamp: Date.now()
+                    }).catch(() => {});
+                }
             }
         };
         window.addEventListener('pagehide', aoSairDaPagina);
@@ -1047,14 +1055,24 @@ const JogoVelha = (() => {
         if (salaAtual && db && !silencioso) {
             const salaIdParaEncerrar = salaAtual;
             const nomeFormatado = formatarNome(meuUser?.name || meuNome);
+            const estavaJogando = (statusSalaAtual === 'jogando' || statusSalaAtual === 'finalizada');
             getFs().then((fs) => {
-                const { doc, updateDoc } = fs;
+                const { doc, updateDoc, addDoc, collection } = fs;
                 updateDoc(doc(db, "velha_partidas", salaIdParaEncerrar), {
                     status: 'encerrada',
                     encerradaPor: nomeFormatado,
                     encerradaEm: Date.now(),
                     resetVotos: {}
                 }).catch(() => {});
+
+                // ✅ Envia aviso no chat se a partida já tinha começado
+                if (estavaJogando) {
+                    addDoc(collection(db, "mensagens"), {
+                        isSystem: true,
+                        content: `# ${nomeFormatado} saiu e encerrou a partida de Jogo da Velha`,
+                        timestamp: Date.now()
+                    }).catch(() => {});
+                }
             }).catch(() => {});
         }
         salaAtual = null;
