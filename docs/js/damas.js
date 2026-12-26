@@ -100,7 +100,24 @@ const tocarSomDamas = (tipo) => {
                 osc.stop(agora + tempos[i] + duracoes[i]);
             });
         }
-    } catch (e) {
+        else if (tipo === "desistir") {
+            const notas = new Array(440, 330, 220);
+            notas.forEach((freq, i) => {
+                const osc = audioCtxDamas.createOscillator();
+                const gain = audioCtxDamas.createGain();
+                osc.type = "triangle";
+                osc.frequency.setValueAtTime(freq, agora + i * 0.09);
+
+                gain.gain.setValueAtTime(0.22, agora + i * 0.09);
+                gain.gain.exponentialRampToValueAtTime(0.001, agora + i * 0.09 + 0.18);
+
+                osc.connect(gain);
+                gain.connect(audioCtxDamas.destination);
+                osc.start(agora + i * 0.09);
+                osc.stop(agora + i * 0.09 + 0.18);
+            });
+        }
+            } catch (e) {
         console.warn("Áudio das damas bloqueado pelo navegador:", e);
     }
 };
@@ -1102,6 +1119,7 @@ export const iniciarJogoDamas = (db, user) => {
                     ...st,
                     status: "finalizado",
                     winner: vencedor,
+                    desistiu: true,
                     mustContinueFrom: null
                 });
                 await anunciarNoChat(
@@ -1125,6 +1143,7 @@ export const iniciarJogoDamas = (db, user) => {
                     blackName: souPretas  ? "" : st.blackName,
                     status:    "finalizado",
                     winner:    vencedor,
+                    desistiu:  true,
                     mustContinueFrom: null
                 });
                 await anunciarNoChat(
@@ -1160,7 +1179,7 @@ export const iniciarJogoDamas = (db, user) => {
 
             if (estadoAnterior && novoEstado) {
                 if (estadoAnterior.status === "jogando" && novoEstado.status === "finalizado" && novoEstado.winner) {
-                    tocarSomDamas("vitoria");
+                    tocarSomDamas(novoEstado.desistiu ? "desistir" : "vitoria");
                 }
                 else if (Array.isArray(estadoAnterior.board) && Array.isArray(novoEstado.board)) {
                     const damasAntes = estadoAnterior.board.filter((p) => p === 2 || p === 4).length;

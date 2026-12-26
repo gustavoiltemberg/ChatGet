@@ -59,13 +59,122 @@ const JogoVelha = (() => {
         return nome.charAt(0).toUpperCase() + nome.slice(1).toLowerCase();
     };
 
-    // ---------- SONS ----------
-    function tocarSom(nome) {
+    // ---------- SONS (WEB AUDIO API) ----------
+    let audioCtxVelha = null;
+
+    function tocarSom(tipo) {
         try {
             if (window.somAtivado === false) return;
-            const audio = new Audio(`./sounds/${nome}.mp3`);
-            audio.volume = 0.5;
-            audio.play().catch(() => {});
+
+            if (!audioCtxVelha) {
+                const AudioCtx = window.AudioContext || window.webkitAudioContext;
+                audioCtxVelha = new AudioCtx();
+            }
+            if (audioCtxVelha.state === 'suspended') {
+                audioCtxVelha.resume();
+            }
+
+            const agora = audioCtxVelha.currentTime;
+
+            if (tipo === 'jogadaX') {
+                const osc = audioCtxVelha.createOscillator();
+                const gain = audioCtxVelha.createGain();
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(520, agora);
+                osc.frequency.exponentialRampToValueAtTime(680, agora + 0.07);
+                gain.gain.setValueAtTime(0.22, agora);
+                gain.gain.exponentialRampToValueAtTime(0.001, agora + 0.08);
+                osc.connect(gain);
+                gain.connect(audioCtxVelha.destination);
+                osc.start(agora);
+                osc.stop(agora + 0.08);
+            }
+            else if (tipo === 'jogadaO') {
+                const osc = audioCtxVelha.createOscillator();
+                const gain = audioCtxVelha.createGain();
+                osc.type = 'triangle';
+                osc.frequency.setValueAtTime(390, agora);
+                osc.frequency.exponentialRampToValueAtTime(290, agora + 0.08);
+                gain.gain.setValueAtTime(0.24, agora);
+                gain.gain.exponentialRampToValueAtTime(0.001, agora + 0.09);
+                osc.connect(gain);
+                gain.connect(audioCtxVelha.destination);
+                osc.start(agora);
+                osc.stop(agora + 0.09);
+            }
+            else if (tipo === 'vitoria') {
+                const notas = [523.25, 659.25, 783.99, 1046.5];
+                notas.forEach((freq, i) => {
+                    const osc = audioCtxVelha.createOscillator();
+                    const gain = audioCtxVelha.createGain();
+                    osc.type = 'triangle';
+                    osc.frequency.setValueAtTime(freq, agora + i * 0.08);
+                    gain.gain.setValueAtTime(0.24, agora + i * 0.08);
+                    gain.gain.exponentialRampToValueAtTime(0.001, agora + i * 0.08 + 0.25);
+                    osc.connect(gain);
+                    gain.connect(audioCtxVelha.destination);
+                    osc.start(agora + i * 0.08);
+                    osc.stop(agora + i * 0.08 + 0.25);
+                });
+            }
+            else if (tipo === 'derrota') {
+                const notas = [392.0, 349.23, 311.13, 261.63];
+                notas.forEach((freq, i) => {
+                    const osc = audioCtxVelha.createOscillator();
+                    const gain = audioCtxVelha.createGain();
+                    osc.type = 'sawtooth';
+                    osc.frequency.setValueAtTime(freq, agora + i * 0.11);
+                    gain.gain.setValueAtTime(0.12, agora + i * 0.11);
+                    gain.gain.exponentialRampToValueAtTime(0.001, agora + i * 0.11 + 0.24);
+                    osc.connect(gain);
+                    gain.connect(audioCtxVelha.destination);
+                    osc.start(agora + i * 0.11);
+                    osc.stop(agora + i * 0.11 + 0.24);
+                });
+            }
+            else if (tipo === 'empate') {
+                const notas = new Array(440, 440);
+                notas.forEach((freq, i) => {
+                    const osc = audioCtxVelha.createOscillator();
+                    const gain = audioCtxVelha.createGain();
+                    osc.type = 'sine';
+                    osc.frequency.setValueAtTime(freq, agora + i * 0.12);
+                    gain.gain.setValueAtTime(0.18, agora + i * 0.12);
+                    gain.gain.exponentialRampToValueAtTime(0.001, agora + i * 0.12 + 0.14);
+                    osc.connect(gain);
+                    gain.connect(audioCtxVelha.destination);
+                    osc.start(agora + i * 0.12);
+                    osc.stop(agora + i * 0.12 + 0.14);
+                });
+            }
+            else if (tipo === 'desistir') {
+                const notas = new Array(440, 330, 220);
+                notas.forEach((freq, i) => {
+                    const osc = audioCtxVelha.createOscillator();
+                    const gain = audioCtxVelha.createGain();
+                    osc.type = 'triangle';
+                    osc.frequency.setValueAtTime(freq, agora + i * 0.09);
+                    gain.gain.setValueAtTime(0.2, agora + i * 0.09);
+                    gain.gain.exponentialRampToValueAtTime(0.001, agora + i * 0.09 + 0.18);
+                    osc.connect(gain);
+                    gain.connect(audioCtxVelha.destination);
+                    osc.start(agora + i * 0.09);
+                    osc.stop(agora + i * 0.09 + 0.18);
+                });
+            }
+            else if (tipo === 'reiniciar' || tipo === 'entrou') {
+                const osc = audioCtxVelha.createOscillator();
+                const gain = audioCtxVelha.createGain();
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(340, agora);
+                osc.frequency.exponentialRampToValueAtTime(510, agora + 0.09);
+                gain.gain.setValueAtTime(0.16, agora);
+                gain.gain.exponentialRampToValueAtTime(0.001, agora + 0.1);
+                osc.connect(gain);
+                gain.connect(audioCtxVelha.destination);
+                osc.start(agora);
+                osc.stop(agora + 0.1);
+            }
         } catch (_) {}
     }
 
@@ -1089,6 +1198,28 @@ const JogoVelha = (() => {
 
     // ---------- SINCRONIZAÇÃO REMOTA ----------
     function aplicarEstadoRemoto(data) {
+        // ✅ 1. Verifica jogada ou fim de partida ANTES de atualizar statusSalaAtual e tabuleiro
+        const novoTab = data.tabuleiro || Array(9).fill(null);
+        const tabMudou = tabuleiro.join(',') !== novoTab.join(',');
+
+        if (tabMudou && data.vez === meuSimbolo && data.status === 'jogando') {
+            const simboloOponente = meuSimbolo === 'X' ? 'O' : 'X';
+            tocarSom(simboloOponente === 'X' ? 'jogadaX' : 'jogadaO');
+        }
+
+        if (statusSalaAtual !== 'finalizada' && data.status === 'finalizada') {
+            if (data.desistiuPor) {
+                tocarSom('desistir'); // ✅ Som de desistência
+            } else if (data.vencedor === 'empate') {
+                tocarSom('empate');
+            } else if (data.vencedor === meuSimbolo) {
+                tocarSom('vitoria');
+            } else if (data.vencedor) {
+                tocarSom('derrota');
+            }
+        }
+
+        // ✅ 2. Atualiza o status local da sala
         statusSalaAtual = data.status || null;
 
         if (data.placar) {
@@ -1108,7 +1239,7 @@ const JogoVelha = (() => {
             atualizarBotaoReset();
         }
 
-        tabuleiro = data.tabuleiro || Array(9).fill(null);
+        tabuleiro = novoTab;
         celulas.forEach((cel, i) => {
             const val = tabuleiro[i];
             cel.textContent = val || '';
@@ -1147,6 +1278,8 @@ const JogoVelha = (() => {
             overlay.querySelector('#velha-escolha').style.display = 'none';
             if (data.vencedor === 'empate') {
                 atualizarStatus('🤝 Empate!');
+            } else if (data.desistiuPor) {
+                atualizarStatus(`🏆 ${data.vencedor} venceu (${data.desistiuPor} desistiu)`);
             } else {
                 atualizarStatus(`🏆 ${data.vencedor} venceu!`);
                 const v = verificarVencedorEstado(tabuleiro);
@@ -1190,7 +1323,7 @@ const JogoVelha = (() => {
         atualizarBotaoDificuldade();
         atualizarBotaoDesistir();
         if (modoPipVelha) renderizarPip();
-        salvarEstadoPipVelha(); // ✅
+        salvarEstadoPipVelha();
     }
 
     function sairDaSalaOnline(silencioso = false) {
@@ -1265,7 +1398,7 @@ const JogoVelha = (() => {
         atualizarBotaoZerar();
         atualizarBotaoDificuldade();
         atualizarBotaoDesistir();
-        tocarSom('mensagem');
+        tocarSom('desistir');
         if (modoPipVelha) renderizarPip();
     }
 
@@ -1386,11 +1519,13 @@ const JogoVelha = (() => {
         if (modo === 'pvp-online' && jogadorAtual !== meuSimbolo) return;
         tabuleiro[index] = jogadorAtual;
         renderizarCelula(index, jogadorAtual);
-        tocarSom('peca');
+        tocarSom(jogadorAtual === 'X' ? 'jogadaX' : 'jogadaO'); // ✅ Som diferente para X e O
+
         const vencedor = verificarVencedor();
         let statusFinal = 'jogando';
         let vencedorFinal = null;
         let vezFinal = jogadorAtual === 'X' ? 'O' : 'X';
+
         if (vencedor) {
             statusFinal = 'finalizada';
             vencedorFinal = vencedor.jogador;
@@ -1401,7 +1536,11 @@ const JogoVelha = (() => {
             placar[vencedor.jogador]++;
             atualizarPlacar();
             atualizarStatus(`🏆 ${vencedor.jogador} venceu!`);
-            tocarSom('mensagem');
+
+            // ✅ Toca vitória se você ganhou; toca derrota se a CPU ou o oponente ganhou
+            const euVenci = (modo === 'cpu' && vencedor.jogador === 'X') ||
+                            (modo === 'pvp-online' && vencedor.jogador === meuSimbolo);
+            tocarSom(euVenci ? 'vitoria' : 'derrota');
         } else if (tabuleiro.every(c => c !== null)) {
             statusFinal = 'finalizada';
             vencedorFinal = 'empate';
@@ -1411,7 +1550,7 @@ const JogoVelha = (() => {
             placar.empates++;
             atualizarPlacar();
             atualizarStatus('🤝 Empate!');
-            tocarSom('mensagem');
+            tocarSom('empate'); // ✅ Som próprio de empate
         } else {
             jogadorAtual = vezFinal;
             atualizarStatus();
