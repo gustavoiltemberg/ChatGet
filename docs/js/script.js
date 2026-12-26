@@ -850,7 +850,15 @@ const listenToBans = () => {
 
             btn.addEventListener("click", async () => {
                 if (!confirm(`Remover o banimento de "${docSnap.id}"?`)) return;
-                try { await deleteDoc(doc(db, "banidos", docSnap.id)); }
+                try {
+                    await deleteDoc(doc(db, "banidos", docSnap.id));
+                    // ✅ NOVO: Envia aviso de sistema no chat
+                    await addDoc(collection(db, "mensagens"), {
+                        isSystem: true,
+                        content: `✅ ${formatarNomeExibicao(docSnap.id)} foi desbanido do chat`,
+                        timestamp: Date.now()
+                    });
+                }
                 catch (e) { console.error(e); alert("Erro ao desbanir: " + e.message); }
             });
 
