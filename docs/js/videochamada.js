@@ -515,11 +515,14 @@ const VideoChamada = (() => {
     // WEBRTC
     // ==========================================================
 
+    let filaCandidatosRemotos = [];
+
     function criarPeerConnection() {
         if (peerConnection) {
             try { peerConnection.close(); } catch (_) {}
         }
         candidatosProcessados.clear();
+        filaCandidatosRemotos = [];
         peerConnection = new RTCPeerConnection(ICE_SERVERS);
 
         if (localStream) {
@@ -531,10 +534,14 @@ const VideoChamada = (() => {
         peerConnection.ontrack = (event) => {
             remoteStream = event.streams[0];
             if (modoPip) {
-                if (pipVideo) pipVideo.srcObject = remoteStream;
+                if (pipVideo) {
+                    pipVideo.srcObject = remoteStream;
+                    pipVideo.play().catch(() => {});
+                }
             } else {
                 videoRemoto.srcObject = remoteStream;
                 videoRemoto.style.display = 'block';
+                videoRemoto.play().catch(() => {});
             }
             atualizarTextoStatus('Chamada ativa');
         };
@@ -553,8 +560,18 @@ const VideoChamada = (() => {
     }
 
     function processarCandidatosRemotos(candidates) {
-        if (!Array.isArray(candidates) || !peerConnection || !peerConnection.remoteDescription) return;
-        candidates.forEach((c) => {
+        if (!Array.isArray(candidates) || !peerConnection) return;
+
+        // Se remoteDescription ainda não foi definido, guarda na fila para aplicar logo depois
+        if (!peerConnection.remoteDescription) {
+            filaCandidatosRemotos = candidates;
+            return;
+        }
+
+        const todos = [...filaCandidatosRemotos, ...candidates];
+        filaCandidatosRemotos = [];
+
+        todos.forEach((c) => {
             if (!c || c._from === meuUser?.id) return;
             const chave = `${c.candidate}_${c.sdpMid}_${c.sdpMLineIndex}`;
             if (candidatosProcessados.has(chave)) return;
@@ -567,7 +584,6 @@ const VideoChamada = (() => {
     // ==========================================================
     // OUVINTE UNIFICADO DA SALA (SUPORTA RENEGOCIAÇÃO APÓS F5)
     // ==========================================================
-
     function escutarSalaChamada(salaId) {
         if (unsubSala) {
             try { unsubSala(); } catch (_) {}
@@ -624,6 +640,10 @@ const VideoChamada = (() => {
 
                 // 2. Recebe answer (inicial ou de renegociação)
                 if (data.answer && peerConnection && peerConnection.signalingState === 'have-local-offer') {
+                    // ✅ Ignora answer velho se estamos aguardando resposta de uma renegociação específica
+                    if (ultimaRenegociacaoProcessada && data.answerParaRenegociacao !== ultimaRenegociacaoProcessada) {
+                        return;
+                    }
                     const answerKey = `${data.answer.sdp?.slice(0, 40)}_${data.answerParaRenegociacao || 'init'}`;
                     if (ultimoAnswerProcessado !== answerKey) {
                         ultimoAnswerProcessado = answerKey;
@@ -656,7 +676,6 @@ const VideoChamada = (() => {
     // ==========================================================
     // RECONEXÃO AUTOMÁTICA APÓS F5
     // ==========================================================
-
     async function reconectarChamadaAposReload() {
         const salvo = sessionStorage.getItem("video-chamada-estado");
         if (!salvo || !db || !meuUser?.id) return;
@@ -697,17 +716,27 @@ const VideoChamada = (() => {
 
             atualizarTextoStatus('Reconectando vídeo...');
 
-            // Religa câmera e microfone
+            // ✅ 1. Aguarda 300ms para o navegador liberar a câmera da página anterior
+            await new Promise((r) => setTimeout(r, 300));
+
+            // ✅ 2. Religa câmera e microfone e força o play() no vídeo local
             localStream = await navigator.mediaDevices.getUserMedia({ video: true, audio: true });
             if (modoPip) {
-                if (pipVideoLocal) pipVideoLocal.srcObject = localStream;
+                if (pipVideoLocal) {
+                    pipVideoLocal.srcObject = localStream;
+                    pipVideoLocal.play().catch(() => {});
+                }
             } else {
                 videoLocal.srcObject = localStream;
                 videoLocal.style.display = 'block';
+                videoLocal.play().catch(() => {});
             }
 
-            // Cria nova oferta WebRTC e pede renegociação para o outro lado
+            // ✅ 3. Cria PeerConnection e ativa o ouvinte ANTES de enviar a oferta de renegociação
             criarPeerConnection();
+            salvarEstadoVideo();
+            escutarSalaChamada(salaAtual);
+
             const novaOffer = await peerConnection.createOffer();
             await peerConnection.setLocalDescription(novaOffer);
 
@@ -721,12 +750,10 @@ const VideoChamada = (() => {
                     offer: { type: novaOffer.type, sdp: novaOffer.sdp },
                     em: Date.now()
                 },
+                answer: null,
                 candidates: [],
                 status: 'ativa'
             });
-
-            salvarEstadoVideo();
-            escutarSalaChamada(salaAtual);
 
         } catch (err) {
             console.error('Erro ao reconectar chamada após F5:', err);
@@ -734,10 +761,9 @@ const VideoChamada = (() => {
         }
     }
 
-    // ==========================================================
+     // ==========================================================
     // INICIAR CHAMADA
     // ==========================================================
-
     async function iniciarChamada(alvo) {
         if (!db || !meuUser?.id) return;
 
@@ -755,6 +781,7 @@ const VideoChamada = (() => {
             localStream = await navigator.mediaDevices.getUserMedia({ video: true, audio: true });
             videoLocal.srcObject = localStream;
             videoLocal.style.display = 'block';
+            videoLocal.play().catch(() => {});
         } catch (e) {
             console.error('Erro getUserMedia (iniciar):', e);
             if (e.name === 'NotAllowedError' || e.name === 'PermissionDeniedError') {
@@ -786,6 +813,8 @@ const VideoChamada = (() => {
             calleeNome: alvo.name,
             offer: { type: offer.type, sdp: offer.sdp },
             answer: null,
+            renegociacao: null,
+            answerParaRenegociacao: null,
             candidates: [],
             status: 'chamando',
             criadaEm: Date.now()
