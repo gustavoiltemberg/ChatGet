@@ -562,6 +562,68 @@ const injetarEstilosDamas = () => {
         body.green-theme .damas-pip-header { background: #d1f2e0; color: #0a2e14; }
         body.green-theme .damas-pip-status { background: #ffffff; color: #1e8449; }
 
+                /* ================= ADAPTAÇÃO DO MODAL AOS TEMAS ================= */
+        /* --- TEMA CLARO --- */
+        body.light-theme .damas-box { background: #ffffff; color: #1c1e21; border-color: #e5e5e5; }
+        body.light-theme .damas-header { border-bottom-color: #e5e5e5; }
+        body.light-theme .damas-minimize,
+        body.light-theme .damas-close { color: #65676b; }
+        body.light-theme .damas-minimize:hover,
+        body.light-theme .damas-close:hover { color: #1c1e21; }
+        body.light-theme .damas-player-card,
+        body.light-theme .damas-status { background: #f7f8fa; color: #1c1e21; border: 1px solid #e5e5e5; }
+        body.light-theme .damas-player-card.active { border-color: cadetblue; background: #e8f4f5; }
+        body.light-theme .damas-status { color: #0f6b6e; }
+        body.light-theme .damas-btn { background: cadetblue; color: #ffffff; }
+        body.light-theme .damas-btn.secondary { background: #e4e6eb; color: #1c1e21; }
+        body.light-theme .damas-btn.danger { background: #c0392b; color: #ffffff; }
+
+        /* --- TEMA AZUL --- */
+        body.blue-theme .damas-box { background: #e6f0ff; color: #0f2a4a; border-color: #b3d1ff; }
+        body.blue-theme .damas-header { border-bottom-color: #b3d1ff; }
+        body.blue-theme .damas-minimize,
+        body.blue-theme .damas-close { color: #0a58ca; }
+        body.blue-theme .damas-minimize:hover,
+        body.blue-theme .damas-close:hover { color: #0f2a4a; }
+        body.blue-theme .damas-player-card,
+        body.blue-theme .damas-status { background: #ffffff; color: #0f2a4a; border: 1px solid #b3d1ff; }
+        body.blue-theme .damas-player-card.active { border-color: #0d6efd; background: #d0e2ff; }
+        body.blue-theme .damas-status { color: #0d6efd; }
+        body.blue-theme .damas-btn { background: #0d6efd; color: #ffffff; }
+        body.blue-theme .damas-btn.secondary { background: #ffffff; color: #0d6efd; border: 1px solid #b3d1ff; }
+        body.blue-theme .damas-btn.danger { background: #c0392b; color: #ffffff; }
+
+        /* --- TEMA ROSA --- */
+        body.pink-theme .damas-box { background: #fff0f3; color: #4a0e17; border-color: #ffb3c6; }
+        body.pink-theme .damas-header { border-bottom-color: #ffb3c6; }
+        body.pink-theme .damas-minimize,
+        body.pink-theme .damas-close { color: #d6336c; }
+        body.pink-theme .damas-minimize:hover,
+        body.pink-theme .damas-close:hover { color: #4a0e17; }
+        body.pink-theme .damas-player-card,
+        body.pink-theme .damas-status { background: #ffffff; color: #4a0e17; border: 1px solid #ffb3c6; }
+        body.pink-theme .damas-player-card.active { border-color: #ff477e; background: #ffe0e6; }
+        body.pink-theme .damas-status { color: #ff477e; }
+        body.pink-theme .damas-btn { background: #ff477e; color: #ffffff; }
+        body.pink-theme .damas-btn.secondary { background: #ffffff; color: #ff477e; border: 1px solid #ffb3c6; }
+        body.pink-theme .damas-btn.danger { background: #c0392b; color: #ffffff; }
+
+        /* --- TEMA VERDE --- */
+        body.green-theme .damas-box { background: #e8f8f0; color: #0a2e14; border-color: #a3e4c4; }
+        body.green-theme .damas-header { border-bottom-color: #a3e4c4; }
+        body.green-theme .damas-minimize,
+        body.green-theme .damas-close { color: #1e8449; }
+        body.green-theme .damas-minimize:hover,
+        body.green-theme .damas-close:hover { color: #0a2e14; }
+        body.green-theme .damas-player-card,
+        body.green-theme .damas-status { background: #ffffff; color: #0a2e14; border: 1px solid #a3e4c4; }
+        body.green-theme .damas-player-card.active { border-color: #2ecc71; background: #d1f2e0; }
+        body.green-theme .damas-status { color: #1e8449; }
+        body.green-theme .damas-btn { background: #2ecc71; color: #ffffff; }
+        body.green-theme .damas-btn.secondary { background: #ffffff; color: #1e8449; border: 1px solid #a3e4c4; }
+        body.green-theme .damas-btn.danger { background: #c0392b; color: #ffffff; }
+
+        
         @media (max-width: 600px) {
             .damas-minimize {
                 width: 40px;
