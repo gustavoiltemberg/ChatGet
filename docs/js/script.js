@@ -779,6 +779,12 @@ const listenToOnlineUsers = () => {
                         try {
                             await setDoc(doc(db, "banidos", (u.name || "").toLowerCase()), { banido: true });
                             await deleteDoc(doc(db, "usuarios_online", u.id));
+                            // ✅ NOVO: Envia aviso de sistema no chat
+                            await addDoc(collection(db, "mensagens"), {
+                                isSystem: true,
+                                content: `🚫 ${formatarNomeExibicao(u.name)} foi banido do chat`,
+                                timestamp: Date.now()
+                            });
                         } catch (err) {
                             console.error("Erro ao banir:", err);
                             alert("Erro ao banir: " + err.message);
