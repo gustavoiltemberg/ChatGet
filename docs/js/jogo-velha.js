@@ -32,7 +32,6 @@ const JogoVelha = (() => {
 
     // PiP
     let modoPipVelha = false;
-    let unsubPipVelha = null;
 
     const FIRESTORE_URL = "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
 
@@ -171,16 +170,11 @@ const JogoVelha = (() => {
             entrarModoPipVelha();
         });
 
-        // Clique fora: minimiza para PiP se estiver jogando/aguardando; senão fecha
+        // ✅ Clique fora: SEMPRE minimiza para PiP (nunca fecha sozinho)
         overlay.addEventListener('click', (e) => {
             if (e.target !== overlay) return;
             e.stopPropagation();
-            const estouJogando = jogoAtivo && (modo === 'cpu' || (salaAtual && meuSimbolo));
-            if (estouJogando) {
-                entrarModoPipVelha();
-            } else {
-                fechar();
-            }
+            entrarModoPipVelha();
         });
 
         celulas.forEach(cel => {
@@ -443,7 +437,6 @@ const JogoVelha = (() => {
                 cell.textContent = 'O';
                 cell.classList.add('velha-pip-o');
             }
-            // Marca vitória no mini
             if (val && LINHAS.some(([a, b, c]) =>
                 tabuleiro[a] === val && tabuleiro[b] === val && tabuleiro[c] === val && [a, b, c].includes(i)
             )) {
@@ -452,43 +445,40 @@ const JogoVelha = (() => {
             pipBoard.appendChild(cell);
         }
 
-        // Status
+        // Status — cobre TODOS os estados, inclusive "nada selecionado"
         let texto = '';
+        let minhaVez = false;
+
         if (modo === 'pvp-online') {
-            if (!salaAtual) {
+            if (!salaAtual || !meuSimbolo) {
                 texto = 'Escolha adversário...';
             } else if (!jogoAtivo) {
                 texto = 'Aguardando...';
             } else {
-                texto = jogadorAtual === meuSimbolo ? `🟢 Sua vez (${meuSimbolo})` : `⏳ Vez de ${oponenteNome || 'oponente'}`;
+                minhaVez = jogadorAtual === meuSimbolo;
+                texto = minhaVez
+                    ? `🟢 Sua vez (${meuSimbolo})`
+                    : `⏳ Vez de ${oponenteNome || 'oponente'}`;
             }
         } else {
             // CPU
             if (!jogoAtivo) {
                 texto = 'Rodada encerrada';
             } else {
-                texto = jogadorAtual === 'X' ? '🟢 Sua vez (X)' : '⏳ Vez da CPU (O)';
+                minhaVez = jogadorAtual === 'X';
+                texto = minhaVez ? '🟢 Sua vez (X)' : '⏳ Vez da CPU (O)';
             }
         }
 
-        // Se jogo finalizado, sobrescreve
-        if (!jogoAtivo && (tabuleiro.some(c => c !== null))) {
+        // Jogo finalizado sobrescreve
+        if (!jogoAtivo && tabuleiro.some(c => c !== null)) {
             const v = verificarVencedor();
-            if (v) {
-                texto = `🏆 ${v.jogador} venceu!`;
-            } else if (tabuleiro.every(c => c !== null)) {
-                texto = '🤝 Empate!';
-            }
+            if (v) texto = `🏆 ${v.jogador} venceu!`;
+            else if (tabuleiro.every(c => c !== null)) texto = '🤝 Empate!';
         }
 
         if (pipStatus) pipStatus.textContent = texto;
-
-        // Destaque "minha vez"
-        const minhaVez = jogoAtivo && (
-            (modo === 'pvp-online' && jogadorAtual === meuSimbolo) ||
-            (modo === 'cpu' && jogadorAtual === 'X')
-        );
-        pip.classList.toggle('minha-vez', !!minhaVez);
+        pip.classList.toggle('minha-vez', minhaVez);
     }
 
     // ---------- INTEGRAÇÃO FIREBASE ----------
@@ -803,7 +793,6 @@ const JogoVelha = (() => {
                 voltarParaAdversarios('A sala foi encerrada.');
             }
         }
-        // Atualiza PiP sempre que estado remoto muda
         if (modoPipVelha) renderizarPip();
     }
 
