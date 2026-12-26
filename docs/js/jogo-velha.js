@@ -3,6 +3,8 @@
 // + PiP arrastável (estilo Damas)
 // + Notificações de encerramento, reset com voto mútuo,
 //   placar sincronizado
+// + Anti-spam de convites, cleanup de salas, destroy(),
+//   botão Desistir, aria-live, som de peça
 // ============================================================
 const JogoVelha = (() => {
     // ---------- ESTADO ----------
@@ -38,6 +40,13 @@ const JogoVelha = (() => {
     // ✅ Voto de reset (mútuo)
     let resetVotoLocal = false;
     let resetVotoOponente = false;
+
+    // ✅ Controle de convites já processados (anti-duplicado)
+    const convitesProcessados = new Set();
+    // ✅ Timer para limpar convites expirados localmente
+    let conviteTimeoutId = null;
+    // ✅ Timer para deletar sala encerrada
+    let salaEncerradaTimeoutId = null;
 
     const FIRESTORE_URL = "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
 
@@ -144,7 +153,7 @@ const JogoVelha = (() => {
                     </div>
                 </div>
 
-                <div class="velha-status" id="velha-status">Escolha um adversário</div>
+                <div class="velha-status" id="velha-status" aria-live="polite" aria-atomic="true">Escolha um adversário</div>
 
                 <div class="velha-tabuleiro" id="velha-tabuleiro" role="grid" aria-label="Tabuleiro">
                     ${Array.from({ length: 9 }, (_, i) =>
@@ -155,6 +164,7 @@ const JogoVelha = (() => {
                 <div class="velha-acoes">
                     <button type="button" class="velha-btn velha-btn-reset" id="velha-reset">🔄 Reiniciar Rodada</button>
                     <button type="button" class="velha-btn velha-btn-zerar" id="velha-zerar">🧹 Zerar Placar</button>
+                    <button type="button" class="velha-btn velha-btn-desistir" id="velha-desistir" style="display:none;">🏳️ Desistir</button>
                 </div>
 
                 <div class="velha-dificuldade" id="velha-dificuldade" style="display:none;">
@@ -194,7 +204,7 @@ const JogoVelha = (() => {
                     atualizarStatus('Termine a rodada atual antes de reiniciar.');
                     return;
                 }
-                if (resetVotoLocal) return; // já votei
+                if (resetVotoLocal) return;
                 resetVotoLocal = true;
                 tocarSom('entrou');
                 atualizarBotaoReset();
@@ -218,6 +228,13 @@ const JogoVelha = (() => {
             }
         });
 
+        // ✅ NOVO: Botão Desistir (online)
+        overlay.querySelector('#velha-desistir').addEventListener('click', async () => {
+            if (modo !== 'pvp-online' || !salaAtual) return;
+            if (!confirm('Tem certeza que deseja desistir da partida?')) return;
+            await desistirOnline();
+        });
+
         overlay.querySelectorAll('.velha-modo').forEach(btn => {
             btn.addEventListener('click', () => {
                 overlay.querySelectorAll('.velha-modo').forEach(b => b.classList.remove('ativo'));
@@ -231,6 +248,8 @@ const JogoVelha = (() => {
                 overlay.querySelector('#velha-escolha').style.display = 'none';
                 overlay.querySelector('#velha-online-info').style.display =
                     modo === 'pvp-online' ? 'block' : 'none';
+                overlay.querySelector('#velha-desistir').style.display =
+                    modo === 'pvp-online' ? 'inline-block' : 'none';
 
                 sairDaSalaOnline();
                 limparTabuleiro();
@@ -517,24 +536,53 @@ const JogoVelha = (() => {
             unsubConvites = onSnapshot(q, (snap) => {
                 const agora = Date.now();
                 const LIMITE_MS = 2 * 60 * 1000;
-                snap.docChanges().forEach((change) => {
-                    if (change.type === 'added') {
-                        const sala = { id: change.doc.id, ...change.doc.data() };
-                        if (sala.status !== 'aguardando') return;
-                        if (sala.criadaEm && (agora - sala.criadaEm) > LIMITE_MS) {
-                            deleteDoc(change.doc.ref).catch(() => {});
-                            return;
-                        }
-                        const simboloDesafiante = sala.jogadorX ? 'X' : 'O';
-                        const desafianteNome = sala.jogadorXNome || sala.jogadorONome || 'Alguém';
-                        const aceitar = confirm(
-                            `${desafianteNome} te desafiou para o Jogo da Velha como ${simboloDesafiante}! Aceitar?`
-                        );
-                        if (aceitar) {
-                            entrarNaSala(sala.id);
-                        } else {
-                            deleteDoc(change.doc.ref).catch(() => {});
-                        }
+
+                // ✅ Anti-duplicado: coleta todos os convites válidos do mesmo remetente
+                const convitesValidos = [];
+                snap.forEach((d) => {
+                    const sala = { id: d.id, ...d.data() };
+                    if (sala.status !== 'aguardando') return;
+                    if (sala.criadaEm && (agora - sala.criadaEm) > LIMITE_MS) {
+                        deleteDoc(d.ref).catch(() => {});
+                        return;
+                    }
+                    if (convitesProcessados.has(sala.id)) return;
+                    convitesValidos.push({ ref: d.ref, sala });
+                });
+
+                if (convitesValidos.length === 0) return;
+
+                // ✅ Agrupa por remetente (criadaPor) — só pergunta 1 vez por remetente
+                const porRemetente = new Map();
+                convitesValidos.forEach((c) => {
+                    const key = c.sala.criadaPor || c.sala.jogadorXNome || c.sala.jogadorONome || 'desconhecido';
+                    if (!porRemetente.has(key)) porRemetente.set(key, []);
+                    porRemetente.get(key).push(c);
+                });
+
+                porRemetente.forEach((lista, remetente) => {
+                    // Pega o mais recente
+                    lista.sort((a, b) => (b.sala.criadaEm || 0) - (a.sala.criadaEm || 0));
+                    const principal = lista[0];
+                    const sala = principal.sala;
+
+                    // ✅ Marca todos como processados (para não perguntar de novo)
+                    lista.forEach((c) => convitesProcessados.add(c.sala.id));
+
+                    // ✅ Deleta os duplicados (todos menos o principal)
+                    lista.slice(1).forEach((c) => {
+                        deleteDoc(c.ref).catch(() => {});
+                    });
+
+                    const simboloDesafiante = sala.jogadorX ? 'X' : 'O';
+                    const desafianteNome = sala.jogadorXNome || sala.jogadorONome || 'Alguém';
+                    const aceitar = confirm(
+                        `${desafianteNome} te desafiou para o Jogo da Velha como ${simboloDesafiante}! Aceitar?`
+                    );
+                    if (aceitar) {
+                        entrarNaSala(sala.id);
+                    } else {
+                        deleteDoc(principal.ref).catch(() => {});
                     }
                 });
             }, (err) => {
@@ -615,6 +663,7 @@ const JogoVelha = (() => {
             overlay.querySelector('#velha-online-info').style.display = 'block';
             overlay.querySelector('#velha-online-info').textContent =
                 'Escolha um usuário online para desafiá-lo.';
+            overlay.querySelector('#velha-desistir').style.display = 'inline-block';
             atualizarStatus('Escolha um adversário');
             jogoAtivo = false;
             carregarAdversarios();
@@ -622,6 +671,7 @@ const JogoVelha = (() => {
             overlay.querySelector('#velha-adversarios').style.display = 'none';
             overlay.querySelector('#velha-escolha').style.display = 'none';
             overlay.querySelector('#velha-online-info').style.display = 'none';
+            overlay.querySelector('#velha-desistir').style.display = 'none';
             proximoInicioCPU = 'X';
             novaRodadaLocal();
         }
@@ -639,6 +689,17 @@ const JogoVelha = (() => {
         document.body.style.overflow = '';
         resetVotoLocal = false;
         resetVotoOponente = false;
+    }
+
+    // ✅ NOVO: destroy() — limpa listeners e timers (chamar no logout)
+    function destroy() {
+        fechar();
+        if (unsubSala) { try { unsubSala(); } catch (_) {} unsubSala = null; }
+        if (unsubConvites) { try { unsubConvites(); } catch (_) {} unsubConvites = null; }
+        if (window.__unsubVelhaAdv) { try { window.__unsubVelhaAdv(); } catch (_) {} window.__unsubVelhaAdv = null; }
+        if (conviteTimeoutId) { clearTimeout(conviteTimeoutId); conviteTimeoutId = null; }
+        if (salaEncerradaTimeoutId) { clearTimeout(salaEncerradaTimeoutId); salaEncerradaTimeoutId = null; }
+        convitesProcessados.clear();
     }
 
     // ---------- CRIAR DESAFIO DIRETO ----------
@@ -681,6 +742,24 @@ const JogoVelha = (() => {
                 criadaPor: meuUser.id
             };
             setDoc(doc(db, "velha_partidas", salaId), dadosSala).then(() => {
+                // ✅ NOVO: agenda limpeza local do convite se não for aceito em 2min
+                if (conviteTimeoutId) clearTimeout(conviteTimeoutId);
+                conviteTimeoutId = setTimeout(() => {
+                    if (salaAtual !== salaId) return;
+                    import(FIRESTORE_URL).then((fs2) => {
+                        const { doc: docFn, getDoc, deleteDoc } = fs2;
+                        getDoc(docFn(db, "velha_partidas", salaId)).then((snap) => {
+                            if (snap.exists() && snap.data().status === 'aguardando') {
+                                deleteDoc(docFn(db, "velha_partidas", salaId)).catch(() => {});
+                                if (salaAtual === salaId) {
+                                    sairDaSalaOnline(true);
+                                    voltarParaAdversarios('Convite expirado.');
+                                }
+                            }
+                        }).catch(() => {});
+                    }).catch(() => {});
+                }, 2 * 60 * 1000);
+
                 unsubSala = onSnapshot(doc(db, "velha_partidas", salaId), (snap) => {
                     if (!snap.exists()) {
                         if (salaAtual === salaId) {
@@ -753,6 +832,7 @@ const JogoVelha = (() => {
                 overlay.querySelector('#velha-dificuldade').style.display = 'none';
                 overlay.querySelector('#velha-adversarios').style.display = 'none';
                 overlay.querySelector('#velha-escolha').style.display = 'none';
+                overlay.querySelector('#velha-desistir').style.display = 'inline-block';
                 const info = overlay.querySelector('#velha-online-info');
                 info.style.display = 'block';
                 info.textContent = `Você é ${meuSimbolo} — oponente: ${oponenteNome}`;
@@ -777,7 +857,6 @@ const JogoVelha = (() => {
             atualizarPlacar();
         }
 
-        // ✅ Sincroniza votos de reset
         if (data.resetVotos !== undefined) {
             const jogadores = [data.jogadorX, data.jogadorO].filter(Boolean);
             const oponenteId = jogadores.find(id => id !== meuUser?.id);
@@ -836,8 +915,18 @@ const JogoVelha = (() => {
             if (salaAtual) {
                 tocarSom('saiu');
                 const quemEncerrou = data.encerradaPor || 'O oponente';
+                const salaParaDeletar = salaAtual;
                 sairDaSalaOnline(true);
                 voltarParaAdversarios(`${quemEncerrou} encerrou a partida.`);
+
+                // ✅ NOVO: deleta a sala do Firestore após 30s (tempo do outro ver)
+                if (salaEncerradaTimeoutId) clearTimeout(salaEncerradaTimeoutId);
+                salaEncerradaTimeoutId = setTimeout(() => {
+                    import(FIRESTORE_URL).then((fs) => {
+                        const { doc, deleteDoc } = fs;
+                        deleteDoc(doc(db, "velha_partidas", salaParaDeletar)).catch(() => {});
+                    }).catch(() => {});
+                }, 30000);
             }
         }
         if (modoPipVelha) renderizarPip();
@@ -862,6 +951,30 @@ const JogoVelha = (() => {
         resetVotoLocal = false;
         resetVotoOponente = false;
         if (overlay) atualizarBotaoReset();
+    }
+
+    // ✅ NOVO: Desistir no online
+    async function desistirOnline() {
+        if (!db || !salaAtual || !meuSimbolo) return;
+        import(FIRESTORE_URL).then((fs) => {
+            const { doc, runTransaction } = fs;
+            runTransaction(db, async (tx) => {
+                const ref = doc(db, "velha_partidas", salaAtual);
+                const snap = await tx.get(ref);
+                if (!snap.exists()) return;
+                const data = snap.data();
+                if (data.status === 'encerrada' || data.status === 'finalizada') return;
+                const vencedorSimbolo = meuSimbolo === 'X' ? 'O' : 'X';
+                tx.update(ref, {
+                    status: 'finalizada',
+                    vencedor: vencedorSimbolo,
+                    desistiuPor: meuUser?.name || 'Alguém',
+                    resetVotos: {}
+                });
+            }).catch((err) => {
+                console.error('[JogoVelha] erro desistir:', err);
+            });
+        }).catch(() => {});
     }
 
     function voltarParaAdversarios(mensagem) {
@@ -971,7 +1084,8 @@ const JogoVelha = (() => {
         if (modo === 'pvp-online' && jogadorAtual !== meuSimbolo) return;
         tabuleiro[index] = jogadorAtual;
         renderizarCelula(index, jogadorAtual);
-        tocarSom('saiu');
+        // ✅ NOVO: som específico de peça (fallback para 'saiu' se não existir)
+        tocarSom('peca');
         const vencedor = verificarVencedor();
         let statusFinal = 'jogando';
         let vencedorFinal = null;
@@ -1059,12 +1173,10 @@ const JogoVelha = (() => {
         overlay.querySelector('#velha-score-empate').textContent = placar.empates;
     }
 
-    // ✅ Reflete estado dos votos no botão Reiniciar Rodada
     function atualizarBotaoReset() {
         const btn = overlay?.querySelector('#velha-reset');
         if (!btn) return;
 
-        // CPU: sempre habilitado (reinicia direto)
         if (modo !== 'pvp-online') {
             btn.disabled = false;
             btn.classList.remove('aguardando', 'voto-oponente');
@@ -1072,7 +1184,6 @@ const JogoVelha = (() => {
             return;
         }
 
-        // Online, jogo ativo: desabilitado
         if (jogoAtivo) {
             btn.disabled = true;
             btn.classList.remove('aguardando', 'voto-oponente');
@@ -1080,7 +1191,6 @@ const JogoVelha = (() => {
             return;
         }
 
-        // Online, finalizada:
         if (resetVotoLocal) {
             btn.disabled = true;
             btn.classList.add('aguardando');
@@ -1155,7 +1265,7 @@ const JogoVelha = (() => {
     }
 
     // ---------- API PÚBLICA ----------
-    return { init, abrir, fechar, initFirebase };
+    return { init, abrir, fechar, initFirebase, destroy };
 })();
 
 if (document.readyState === 'loading') {
