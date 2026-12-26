@@ -2,16 +2,17 @@
 // JOGO DA VELHA (Online PvP via Firestore) + CPU local
 // + PiP arrastável
 // + Notificações, reset com voto mútuo, placar sincronizado
-// + Desistir (online e CPU), Zerar Placar inteligente
-// + Dificuldade bloqueada durante a rodada no modo CPU
-// + Reiniciar Rodada só no fim da partida (ambos os modos)
-// + Desistir só com partida em andamento
+// + Desistir só após ambos jogarem, Reiniciar só no fim da rodada
+// + Dificuldade habilitada no início e no fim da rodada;
+//   desabilitada após o primeiro movimento (com visual disabled)
+// + Botão Desistir sempre visível (desabilitado quando não pode)
 // ============================================================
 const JogoVelha = (() => {
     // ---------- ESTADO ----------
     let tabuleiro = Array(9).fill(null);
     let jogadorAtual = 'X';
     let jogoAtivo = false;
+    let rodadaFinalizada = false;
     let modo = 'pvp-online';
     let placar = { X: 0, O: 0, empates: 0 };
     let overlay = null;
@@ -64,6 +65,26 @@ const JogoVelha = (() => {
             audio.volume = 0.5;
             audio.play().catch(() => {});
         } catch (_) {}
+    }
+
+    // ✅ NOVO — Toast flutuante (aviso de partida encerrada, etc.)
+    function mostrarToastVelha(mensagem, tipo = 'info') {
+        let toast = document.getElementById('velha-toast');
+        if (!toast) {
+            toast = document.createElement('div');
+            toast.id = 'velha-toast';
+            toast.className = 'velha-toast';
+            document.body.appendChild(toast);
+        }
+        toast.textContent = mensagem;
+        toast.className = `velha-toast show ${tipo}`;
+        if (navigator.vibrate) {
+            try { navigator.vibrate(tipo === 'aviso' ? [60, 40, 60] : 40); } catch (_) {}
+        }
+        if (toast._timer) clearTimeout(toast._timer);
+        toast._timer = setTimeout(() => {
+            toast.classList.remove('show');
+        }, 4000);
     }
 
     // ---------- INICIALIZAÇÃO ----------
@@ -195,11 +216,12 @@ const JogoVelha = (() => {
             cel.addEventListener('click', () => jogar(parseInt(cel.dataset.index, 10)));
         });
 
-        // Reiniciar Rodada — só no fim da partida (ambos os modos)
+        // Reiniciar Rodada — só no fim da rodada (ou antes de iniciar, no CPU)
         overlay.querySelector('#velha-reset').addEventListener('click', async () => {
-            if (jogoAtivo) return; // ✅ segurança extra
+            if (jogoAtivo && !rodadaFinalizada) return;
 
             if (modo === 'pvp-online' && salaAtual) {
+                if (!rodadaFinalizada) return;
                 if (resetVotoLocal) return;
                 resetVotoLocal = true;
                 tocarSom('entrou');
@@ -227,15 +249,15 @@ const JogoVelha = (() => {
             }
         });
 
-        // Desistir — só com partida em andamento
+        // Desistir — só quando ambos já jogaram
         overlay.querySelector('#velha-desistir').addEventListener('click', async () => {
-            if (!jogoAtivo) return; // ✅ segurança extra
+            if (!podeDesistir()) return;
 
             if (modo === 'pvp-online' && salaAtual) {
                 if (!confirm('Tem certeza que deseja desistir da partida?')) return;
                 await desistirOnline();
             } else if (modo === 'cpu') {
-                if (!confirm('Tem certeza que deseja desistir da rodada? A CPU vencerá.')) return;
+                if (!confirm('Tem certeza que deseja desistir da rodada? A CPU vencerá?')) return;
                 desistirCPU();
             }
         });
@@ -253,7 +275,6 @@ const JogoVelha = (() => {
                 overlay.querySelector('#velha-escolha').style.display = 'none';
                 overlay.querySelector('#velha-online-info').style.display =
                     modo === 'pvp-online' ? 'block' : 'none';
-                overlay.querySelector('#velha-desistir').style.display = 'inline-flex';
 
                 sairDaSalaOnline();
                 limparTabuleiro();
@@ -262,6 +283,8 @@ const JogoVelha = (() => {
                 placar = { X: 0, O: 0, empates: 0 };
                 resetVotoLocal = false;
                 resetVotoOponente = false;
+                rodadaFinalizada = false;
+                jogoAtivo = false;
                 atualizarPlacar();
                 atualizarBotaoReset();
                 atualizarBotaoZerar();
@@ -280,15 +303,23 @@ const JogoVelha = (() => {
             });
         });
 
-        // Dificuldade — só no modo CPU quando !jogoAtivo
+        // Dificuldade — habilitada no início e no fim da rodada;
+        // bloqueada após o primeiro movimento até o fim da rodada.
         overlay.querySelectorAll('.velha-dif').forEach(btn => {
             btn.addEventListener('click', () => {
-                if (modo === 'cpu' && jogoAtivo) return;
+                // Bloqueia se já houve jogada e a rodada ainda está em andamento
+                if (modo === 'cpu' && tabuleiro.some(v => v !== null) && !rodadaFinalizada) return;
 
                 overlay.querySelectorAll('.velha-dif').forEach(b => b.classList.remove('ativo'));
                 btn.classList.add('ativo');
                 dificuldade = btn.dataset.dif;
-                novaRodadaLocal();
+
+                // Se a rodada terminou, escolher nova dificuldade já inicia nova rodada
+                if (rodadaFinalizada) {
+                    novaRodadaLocal();
+                } else {
+                    atualizarStatus();
+                }
             });
         });
 
@@ -659,12 +690,13 @@ const JogoVelha = (() => {
         placar = { X: 0, O: 0, empates: 0 };
         resetVotoLocal = false;
         resetVotoOponente = false;
+        rodadaFinalizada = false;
+        jogoAtivo = false;
         atualizarPlacar();
         atualizarBotaoReset();
         atualizarBotaoZerar();
         atualizarBotaoDificuldade();
         atualizarBotaoDesistir();
-        overlay.querySelector('#velha-desistir').style.display = 'inline-flex';
 
         if (modo === 'pvp-online') {
             overlay.querySelector('#velha-adversarios').style.display = 'block';
@@ -673,7 +705,6 @@ const JogoVelha = (() => {
             overlay.querySelector('#velha-online-info').textContent =
                 'Escolha um usuário online para desafiá-lo.';
             atualizarStatus('Escolha um adversário');
-            jogoAtivo = false;
             carregarAdversarios();
         } else {
             overlay.querySelector('#velha-adversarios').style.display = 'none';
@@ -720,6 +751,7 @@ const JogoVelha = (() => {
             meuSimbolo = simboloEscolhido;
             oponenteNome = alvo.name;
             jogoAtivo = false;
+            rodadaFinalizada = false;
             placar = { X: 0, O: 0, empates: 0 };
             resetVotoLocal = false;
             resetVotoOponente = false;
@@ -828,6 +860,7 @@ const JogoVelha = (() => {
                 meuSimbolo = meuSimboloNaSala;
                 oponenteNome = meuSimboloNaSala === 'X' ? data.jogadorONome : data.jogadorXNome;
                 jogoAtivo = true;
+                rodadaFinalizada = false;
                 resetVotoLocal = false;
                 resetVotoOponente = false;
                 atualizarBotaoReset();
@@ -843,7 +876,6 @@ const JogoVelha = (() => {
                 overlay.querySelector('#velha-dificuldade').style.display = 'none';
                 overlay.querySelector('#velha-adversarios').style.display = 'none';
                 overlay.querySelector('#velha-escolha').style.display = 'none';
-                overlay.querySelector('#velha-desistir').style.display = 'inline-flex';
                 const info = overlay.querySelector('#velha-online-info');
                 info.style.display = 'block';
                 info.textContent = `Você é ${meuSimbolo} — oponente: ${oponenteNome}`;
@@ -893,8 +925,10 @@ const JogoVelha = (() => {
         if (data.status === 'aguardando') {
             atualizarStatus('Aguardando oponente aceitar...');
             jogoAtivo = false;
+            rodadaFinalizada = false;
         } else if (data.status === 'jogando') {
             jogoAtivo = true;
+            rodadaFinalizada = false;
             jogadorAtual = data.vez;
             resetVotoLocal = false;
             resetVotoOponente = false;
@@ -904,6 +938,7 @@ const JogoVelha = (() => {
             atualizarStatus(data.vez === meuSimbolo ? `Sua vez (${meuSimbolo})` : `Vez do oponente (${data.vez})`);
         } else if (data.status === 'finalizada') {
             jogoAtivo = false;
+            rodadaFinalizada = true;
             resetVotoLocal = false;
             resetVotoOponente = false;
             atualizarBotaoReset();
@@ -923,12 +958,25 @@ const JogoVelha = (() => {
             }
         } else if (data.status === 'encerrada') {
             jogoAtivo = false;
+            rodadaFinalizada = false;
             if (salaAtual) {
                 tocarSom('saiu');
                 const quemEncerrou = data.encerradaPor || 'O oponente';
                 const salaParaDeletar = salaAtual;
+
+                // ✅ Toast flutuante (visível mesmo no PiP / fora do modal)
+                mostrarToastVelha(`${quemEncerrou} encerrou a partida!`, 'aviso');
+
                 sairDaSalaOnline(true);
                 voltarParaAdversarios(`${quemEncerrou} encerrou a partida.`);
+
+                // ✅ Garante que a mensagem fique visível no info também
+                const info = overlay?.querySelector('#velha-online-info');
+                if (info) {
+                    info.style.display = 'block';
+                    info.classList.add('encerrada');
+                    info.textContent = `⚠️ ${quemEncerrou} encerrou a partida.`;
+                }
 
                 if (salaEncerradaTimeoutId) clearTimeout(salaEncerradaTimeoutId);
                 salaEncerradaTimeoutId = setTimeout(() => {
@@ -994,6 +1042,7 @@ const JogoVelha = (() => {
     function desistirCPU() {
         if (!jogoAtivo || modo !== 'cpu') return;
         jogoAtivo = false;
+        rodadaFinalizada = true;
         celulas.forEach(c => c.disabled = true);
         placar.O++;
         atualizarPlacar();
@@ -1009,6 +1058,7 @@ const JogoVelha = (() => {
     function voltarParaAdversarios(mensagem) {
         limparTabuleiro();
         jogoAtivo = false;
+        rodadaFinalizada = false;
         escolhaFeita = false;
         adversarioSelecionado = null;
         resetVotoLocal = false;
@@ -1020,6 +1070,7 @@ const JogoVelha = (() => {
         overlay.querySelector('#velha-adversarios').style.display = 'block';
         overlay.querySelector('#velha-escolha').style.display = 'none';
         overlay.querySelector('#velha-online-info').style.display = 'block';
+        overlay.querySelector('#velha-online-info').classList.remove('encerrada');
         overlay.querySelector('#velha-online-info').textContent = mensagem || 'Escolha um usuário online para desafiá-lo.';
         atualizarStatus(mensagem ? mensagem : 'Escolha um adversário');
         carregarAdversarios();
@@ -1030,6 +1081,7 @@ const JogoVelha = (() => {
     function novaRodadaLocal() {
         limparTabuleiro();
         jogoAtivo = true;
+        rodadaFinalizada = false;
         jogadorAtual = proximoInicioCPU;
         proximoInicioCPU = proximoInicioCPU === 'X' ? 'O' : 'X';
         resetVotoLocal = false;
@@ -1127,6 +1179,7 @@ const JogoVelha = (() => {
             statusFinal = 'finalizada';
             vencedorFinal = vencedor.jogador;
             jogoAtivo = false;
+            rodadaFinalizada = true;
             celulas.forEach(c => c.disabled = true);
             vencedor.linha.forEach(i => celulas[i].classList.add('velha-win'));
             placar[vencedor.jogador]++;
@@ -1137,6 +1190,7 @@ const JogoVelha = (() => {
             statusFinal = 'finalizada';
             vencedorFinal = 'empate';
             jogoAtivo = false;
+            rodadaFinalizada = true;
             celulas.forEach(c => c.disabled = true);
             placar.empates++;
             atualizarPlacar();
@@ -1218,44 +1272,56 @@ const JogoVelha = (() => {
         btn.disabled = tudoZero;
     }
 
+    // ✅ Dificuldade habilitada enquanto NENHUM movimento foi feito na rodada
+    // ou quando a rodada já terminou. Durante a partida (após 1º movimento), bloqueia.
     function atualizarBotaoDificuldade() {
         const btns = overlay?.querySelectorAll('.velha-dif') || [];
         if (!btns.length) return;
 
-        const bloquear = modo === 'cpu' && jogoAtivo;
+        const jaHouveJogada = tabuleiro.some(v => v !== null);
+        const bloquear = modo === 'cpu' && jaHouveJogada && !rodadaFinalizada;
+
         btns.forEach((btn) => {
             btn.disabled = bloquear;
         });
     }
 
-    // ✅ Desistir só ativo com partida em andamento
+    // ✅ Pode desistir: partida em andamento E ambos já jogaram pelo menos 1 vez
+    function podeDesistir() {
+        if (!jogoAtivo || rodadaFinalizada) return false;
+        const jogadasX = tabuleiro.filter(v => v === 'X').length;
+        const jogadasO = tabuleiro.filter(v => v === 'O').length;
+        return jogadasX >= 1 && jogadasO >= 1;
+    }
+
     function atualizarBotaoDesistir() {
         const btn = overlay?.querySelector('#velha-desistir');
         if (!btn) return;
-        btn.disabled = !jogoAtivo;
+
+        const pode = podeDesistir();
+        btn.disabled = !pode;
+        btn.style.display = 'inline-flex';
     }
 
     function atualizarBotaoReset() {
         const btn = overlay?.querySelector('#velha-reset');
         if (!btn) return;
 
-        // ✅ Em qualquer modo, só permite reiniciar quando a rodada NÃO está em andamento
-        if (jogoAtivo) {
+        if (modo !== 'pvp-online') {
+            const ativo = !jogoAtivo || rodadaFinalizada;
+            btn.disabled = !ativo;
+            btn.classList.remove('aguardando', 'voto-oponente');
+            btn.innerHTML = `<span class="velha-icone">🔄</span> Reiniciar Rodada`;
+            return;
+        }
+
+        if (!rodadaFinalizada) {
             btn.disabled = true;
             btn.classList.remove('aguardando', 'voto-oponente');
             btn.innerHTML = `<span class="velha-icone">🔄</span> Reiniciar Rodada`;
             return;
         }
 
-        // Modo CPU fora de jogo → sempre habilitado
-        if (modo !== 'pvp-online') {
-            btn.disabled = false;
-            btn.classList.remove('aguardando', 'voto-oponente');
-            btn.innerHTML = `<span class="velha-icone">🔄</span> Reiniciar Rodada`;
-            return;
-        }
-
-        // Online fora de jogo → respeita votos
         if (resetVotoLocal) {
             btn.disabled = true;
             btn.classList.add('aguardando');

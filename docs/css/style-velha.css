@@ -933,3 +933,185 @@ body.green-theme .velha-btn-zerar .velha-icone {
             drop-shadow(0 0 1px rgba(0, 0, 0, 0.65));
     }
 }
+
+/* ============================================================
+   ✅ BOTÕES DE DIFICULDADE — DESTAQUE DO SELECIONADO
+   (funciona habilitado E desabilitado)
+   ============================================================ */
+
+/* Estado base dos .velha-dif (escuro) */
+.velha-dif {
+    transition: background 0.2s, border-color 0.2s, color 0.2s, transform 0.15s,
+                box-shadow 0.2s, opacity 0.2s, filter 0.2s;
+}
+
+/* Selecionado — HABILITADO: destaque forte (padrão já existente) */
+.velha-dif.ativo:not(:disabled) {
+    background: cadetblue !important;
+    border-color: cadetblue !important;
+    color: #ffffff !important;
+    font-weight: 800;
+    box-shadow: 0 0 0 2px rgba(95, 158, 160, 0.45), 0 2px 8px rgba(95, 158, 160, 0.55);
+    transform: scale(1.05);
+}
+
+/* Não selecionado — DESABILITADO: visual apagado padrão */
+.velha-dif:disabled:not(.ativo) {
+    opacity: 0.5;
+    cursor: not-allowed;
+    filter: grayscale(0.45);
+    pointer-events: none;
+    background: #2a2a2a !important;
+    border-color: #3a3a3a !important;
+    color: #888 !important;
+    box-shadow: none !important;
+    transform: none !important;
+}
+
+/* Selecionado — DESABILITADO: mantém destaque com cor suave + contorno tracejado */
+.velha-dif.ativo:disabled {
+    opacity: 0.85;
+    cursor: not-allowed;
+    pointer-events: none;
+    transform: none !important;
+    filter: saturate(0.75) brightness(0.92);
+    background: cadetblue !important;
+    border-color: cadetblue !important;
+    border-style: dashed !important;
+    color: #ffffff !important;
+    font-weight: 800;
+    box-shadow: 0 0 0 2px rgba(95, 158, 160, 0.35) !important;
+}
+
+/* ---------- Por tema (claro, azul, rosa, verde) ---------- */
+
+/* Tema claro */
+body.light-theme .velha-dif:disabled:not(.ativo) {
+    background: #f0f2f5 !important;
+    border-color: #d0d3d8 !important;
+    color: #8a8d91 !important;
+}
+body.light-theme .velha-dif.ativo:disabled {
+    background: cadetblue !important;
+    border-color: cadetblue !important;
+    color: #ffffff !important;
+}
+
+/* Tema azul */
+body.blue-theme .velha-dif:disabled:not(.ativo) {
+    background: #f2f6ff !important;
+    border-color: #c9dbf5 !important;
+    color: #7a9cc6 !important;
+}
+body.blue-theme .velha-dif.ativo:disabled {
+    background: #0d6efd !important;
+    border-color: #0d6efd !important;
+    color: #ffffff !important;
+    filter: saturate(0.75) brightness(0.95);
+}
+
+/* Tema rosa */
+body.pink-theme .velha-dif:disabled:not(.ativo) {
+    background: #fff5f7 !important;
+    border-color: #f5c6d3 !important;
+    color: #d98fa6 !important;
+}
+body.pink-theme .velha-dif.ativo:disabled {
+    background: #ff477e !important;
+    border-color: #ff477e !important;
+    color: #ffffff !important;
+    filter: saturate(0.75) brightness(0.95);
+}
+
+/* Tema verde */
+body.green-theme .velha-dif:disabled:not(.ativo) {
+    background: #f2fbf7 !important;
+    border-color: #c3e6d3 !important;
+    color: #7fbf9a !important;
+}
+body.green-theme .velha-dif.ativo:disabled {
+    background: #2ecc71 !important;
+    border-color: #2ecc71 !important;
+    color: #ffffff !important;
+    filter: saturate(0.75) brightness(0.95);
+}
+
+/* ============================================================
+   ✅ AVISO DE PARTIDA ENCERRADA PELO OPONENTE
+   ============================================================ */
+
+/* Toast flutuante no canto */
+.velha-toast {
+    position: fixed;
+    top: 16px;
+    right: 16px;
+    max-width: 260px;
+    padding: 10px 14px;
+    border-radius: 10px;
+    background: #2a2a2a;
+    color: #f2f2f2;
+    font-size: 0.82rem;
+    font-weight: 700;
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.55);
+    border: 1px solid #444;
+    z-index: 9999;
+    opacity: 0;
+    transform: translateY(-12px);
+    pointer-events: none;
+    transition: opacity 0.25s ease, transform 0.25s ease;
+}
+.velha-toast.show {
+    opacity: 1;
+    transform: translateY(0);
+}
+.velha-toast.aviso {
+    background: #8e2b20;
+    border-color: #c0392b;
+    color: #fff;
+}
+.velha-toast.info {
+    background: cadetblue;
+    border-color: #467e80;
+    color: #fff;
+}
+
+/* Destaque do info quando a partida foi encerrada pelo oponente */
+.velha-online-info.encerrada {
+    background: #3a1717 !important;
+    border-color: #c0392b !important;
+    color: #ffb3ab !important;
+    font-weight: 700;
+}
+
+/* Temas */
+body.light-theme .velha-online-info.encerrada {
+    background: #fff1f0 !important;
+    border-color: #f5b5b0 !important;
+    color: #b3261e !important;
+}
+body.blue-theme .velha-online-info.encerrada {
+    background: #fff1f0 !important;
+    border-color: #f5b5b0 !important;
+    color: #b3261e !important;
+}
+body.pink-theme .velha-online-info.encerrada {
+    background: #ffe3e0 !important;
+    border-color: #ff9a8f !important;
+    color: #8c1d13 !important;
+}
+body.green-theme .velha-online-info.encerrada {
+    background: #fff1f0 !important;
+    border-color: #f5b5b0 !important;
+    color: #b3261e !important;
+}
+
+@media (max-width: 600px) {
+    .velha-toast {
+        top: 10px;
+        right: 10px;
+        left: 10px;
+        max-width: none;
+        font-size: 0.78rem;
+        text-align: center;
+    }
+}
