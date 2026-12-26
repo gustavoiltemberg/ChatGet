@@ -1341,11 +1341,12 @@ const cleanupChatSession = async () => {
 btnLogout.addEventListener("click", async () => {
     try {
         if (user.id) {
-            if (window.JogoVelha && typeof window.JogoVelha.fechar === 'function') {
-                try { window.JogoVelha.fechar(); } catch (_) {}
+            // ✅ Jogo da Velha: destroy() limpa listeners + timers + fecha
+            if (window.JogoVelha && typeof window.JogoVelha.destroy === 'function') {
+                try { window.JogoVelha.destroy(); } catch (_) {}
             }
 
-            // ✅ AQUI: fecha a chamada de vídeo
+            // ✅ Fecha a chamada de vídeo
             if (window.VideoChamada && typeof window.VideoChamada.fechar === 'function') {
                 try { window.VideoChamada.fechar(); } catch (_) {}
             }

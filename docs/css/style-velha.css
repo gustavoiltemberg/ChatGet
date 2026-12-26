@@ -1,5 +1,5 @@
 /* ============================================================
-   ✅ JOGO DA VELHA — BOTÃO NO HEADER (mesmo padrão dos demais)
+   ✅ JOGO DA VELHA — BOTÃO NO HEADER
    ============================================================ */
 
 #btn-open-velha {
@@ -35,7 +35,6 @@
 .chat__header-scroll #btn-som { order: 9; }
 .chat__header-scroll #btn-logout { order: 10; }
 
-/* Tema Escuro */
 body:not(.light-theme):not(.blue-theme):not(.pink-theme):not(.green-theme) .chat__header #btn-open-velha {
     background-color: #333 !important;
     color: #f2f2f2 !important;
@@ -48,7 +47,6 @@ body:not(.light-theme):not(.blue-theme):not(.pink-theme):not(.green-theme) .chat
     border-color: #555 !important;
 }
 
-/* Temas claro e coloridos */
 body.light-theme .chat__header #btn-open-velha,
 body.blue-theme .chat__header #btn-open-velha,
 body.pink-theme .chat__header #btn-open-velha,
@@ -72,7 +70,7 @@ body.green-theme .chat__header #btn-open-velha { border-color: #a3e4c4 !importan
 }
 
 /* ============================================================
-   ✅ JOGO DA VELHA — OVERLAY E MODAL (compacto)
+   ✅ OVERLAY E MODAL — SEM SCROLL, FLEXÍVEL E PROPORCIONAL
    ============================================================ */
 
 .velha-overlay {
@@ -97,28 +95,26 @@ body.green-theme .chat__header #btn-open-velha { border-color: #a3e4c4 !importan
 
 .velha-modal {
     width: 100%;
-    max-width: 380px;
-    max-height: 90dvh;
-    overflow-y: auto;
+    max-width: 390px;
+    max-height: calc(100dvh - 24px);
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    overflow: hidden;
     background: #212121;
     color: #f2f2f2;
-    border-radius: 14px;
-    padding: 16px;
-    box-shadow: 0 12px 40px rgba(0, 0, 0, 0.6);
+    border-radius: 16px;
+    padding: 14px;
+    box-shadow: 0 16px 48px rgba(0, 0, 0, 0.65);
     border: 1px solid #333;
     animation: velhaSlideIn 0.22s ease-out;
-    scrollbar-width: thin;
-    scrollbar-color: #555 transparent;
+    box-sizing: border-box;
 }
-.velha-modal::-webkit-scrollbar { width: 6px; }
-.velha-modal::-webkit-scrollbar-track { background: transparent; }
-.velha-modal::-webkit-scrollbar-thumb {
-    background: #555;
-    border-radius: 4px;
-}
+.velha-modal::-webkit-scrollbar { display: none; }
+.velha-modal { scrollbar-width: none; }
 
 @keyframes velhaSlideIn {
-    from { opacity: 0; transform: translateY(14px) scale(0.98); }
+    from { opacity: 0; transform: translateY(12px) scale(0.98); }
     to   { opacity: 1; transform: translateY(0) scale(1); }
 }
 
@@ -126,39 +122,59 @@ body.green-theme .chat__header #btn-open-velha { border-color: #a3e4c4 !importan
     display: flex;
     align-items: center;
     justify-content: space-between;
-    margin-bottom: 10px;
+    gap: 8px;
+    flex-shrink: 0;
 }
 .velha-header h2 {
-    font-size: 1.1rem;
-    font-weight: 700;
+    font-size: 1.05rem;
+    font-weight: 800;
+    letter-spacing: 0.2px;
+    margin: 0;
 }
+.velha-header-actions {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+}
+.velha-minimize,
 .velha-close {
     background: transparent;
     border: none;
     color: #aaa;
-    font-size: 1.6rem;
-    line-height: 1;
+    width: 32px;
+    height: 32px;
+    border-radius: 9px;
     cursor: pointer;
-    padding: 0 6px;
-    transition: color 0.2s, transform 0.2s;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0;
+    transition: color 0.2s, background 0.2s, transform 0.15s;
+    -webkit-tap-highlight-color: transparent;
+    flex-shrink: 0;
 }
-.velha-close:hover { color: #fff; transform: scale(1.15); }
+.velha-minimize svg { display: block; width: 15px; height: 15px; pointer-events: none; }
+.velha-close { font-size: 1.5rem; line-height: 1; }
+.velha-minimize:hover,
+.velha-close:hover { color: #fff; background: rgba(255,255,255,0.08); }
+.velha-minimize:active,
+.velha-close:active { transform: scale(0.94); }
 
 /* ================= BOTÕES DE MODO ================= */
 .velha-modos {
     display: flex;
     gap: 6px;
-    margin-bottom: 10px;
+    flex-shrink: 0;
 }
 .velha-modo {
     flex: 1;
     padding: 8px 6px;
-    border-radius: 8px;
+    border-radius: 9px;
     border: 1px solid #444;
     background: #2a2a2a;
     color: #ddd;
-    font-size: 0.72rem;
-    font-weight: 600;
+    font-size: 0.74rem;
+    font-weight: 700;
     cursor: pointer;
     transition: background 0.2s, border-color 0.2s, color 0.2s, transform 0.15s, box-shadow 0.2s;
     outline: none;
@@ -171,32 +187,82 @@ body.green-theme .chat__header #btn-open-velha { border-color: #a3e4c4 !importan
     background: #3a3a3a;
     border-color: cadetblue;
     color: #ffffff;
-    transform: translateY(-1px);
-    box-shadow: 0 2px 8px rgba(95, 158, 160, 0.35);
 }
 .velha-modo.ativo {
     background: cadetblue !important;
     border-color: cadetblue !important;
     color: #ffffff !important;
     font-weight: 800;
-    box-shadow: 0 0 0 2px rgba(95, 158, 160, 0.45), 0 2px 10px rgba(95, 158, 160, 0.55);
-    transform: scale(1.03);
+    box-shadow: 0 0 0 2px rgba(95, 158, 160, 0.45), 0 2px 8px rgba(95, 158, 160, 0.5);
 }
 .velha-modo.ativo:hover {
     background: #467e80 !important;
     border-color: #467e80 !important;
-    color: #ffffff !important;
-}
-.velha-modo:focus-visible {
-    outline: 2px solid cadetblue;
-    outline-offset: 2px;
 }
 
-/* ================= ESCOLHA X / O (ONLINE) ================= */
+/* ================= ADVERSÁRIOS ================= */
+.velha-adversarios {
+    flex-shrink: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+.velha-adversarios-titulo {
+    font-size: 0.68rem;
+    font-weight: 600;
+    color: #aaa;
+    text-align: center;
+}
+.velha-adversarios-lista {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px;
+    justify-content: center;
+    max-height: 68px;
+    overflow-y: auto;
+    padding: 5px;
+    background: #191919;
+    border: 1px solid #2e2e2e;
+    border-radius: 9px;
+    scrollbar-width: thin;
+    scrollbar-color: #555 transparent;
+}
+.velha-adversarios-lista::-webkit-scrollbar { width: 4px; }
+.velha-adversarios-lista::-webkit-scrollbar-thumb { background: #555; border-radius: 4px; }
+.velha-adversarios-vazio {
+    font-size: 0.7rem;
+    color: #888;
+    text-align: center;
+    padding: 4px;
+}
+.velha-adversario-btn {
+    padding: 5px 11px;
+    border-radius: 18px;
+    border: 1px solid #444;
+    background: #2a2a2a;
+    color: #ddd;
+    font-size: 0.72rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background 0.2s, border-color 0.2s, transform 0.15s;
+}
+.velha-adversario-btn:hover {
+    background: #3a3a3a;
+    border-color: cadetblue;
+    transform: scale(1.04);
+}
+.velha-adversario-btn.selecionado {
+    background: cadetblue;
+    border-color: cadetblue;
+    color: #fff;
+    font-weight: 800;
+}
+
+/* ================= ESCOLHA X / O ================= */
 .velha-escolha {
     display: flex;
     gap: 8px;
-    margin-bottom: 10px;
+    flex-shrink: 0;
 }
 .velha-btn-esc {
     flex: 1;
@@ -204,8 +270,8 @@ body.green-theme .chat__header #btn-open-velha { border-color: #a3e4c4 !importan
     flex-direction: column;
     align-items: center;
     justify-content: center;
-    gap: 4px;
-    padding: 12px 8px;
+    gap: 2px;
+    padding: 8px 6px;
     border-radius: 10px;
     border: 1px solid #444;
     background: #2a2a2a;
@@ -214,16 +280,10 @@ body.green-theme .chat__header #btn-open-velha { border-color: #a3e4c4 !importan
     box-sizing: border-box;
     transition: background 0.2s, border-color 0.2s, transform 0.15s, box-shadow 0.2s;
 }
-.velha-btn-esc:hover {
-    transform: translateY(-1px);
-}
-.velha-esc-simbolo {
-    font-size: 1.6rem;
-    font-weight: 800;
-    line-height: 1;
-}
+.velha-btn-esc:hover { transform: translateY(-1px); }
+.velha-esc-simbolo { font-size: 1.45rem; font-weight: 800; line-height: 1; }
 .velha-esc-texto {
-    font-size: 0.65rem;
+    font-size: 0.6rem;
     font-weight: 600;
     text-transform: uppercase;
     letter-spacing: 0.5px;
@@ -231,75 +291,83 @@ body.green-theme .chat__header #btn-open-velha { border-color: #a3e4c4 !importan
 }
 .velha-btn-x .velha-esc-simbolo { color: #ff6b6b; }
 .velha-btn-o .velha-esc-simbolo { color: #4dabf7; }
-.velha-btn-x:hover {
-    background: #3a2a2a;
-    border-color: #ff6b6b;
-    box-shadow: 0 2px 8px rgba(255, 107, 107, 0.35);
-}
-.velha-btn-o:hover {
-    background: #2a2f3a;
-    border-color: #4dabf7;
-    box-shadow: 0 2px 8px rgba(77, 171, 247, 0.35);
-}
+.velha-btn-x:hover { background: #3a2a2a; border-color: #ff6b6b; }
+.velha-btn-o:hover { background: #2a2f3a; border-color: #4dabf7; }
 
 /* ================= PLACAR ================= */
 .velha-placar {
     display: flex;
     gap: 6px;
-    margin-bottom: 10px;
+    flex-shrink: 0;
 }
 .velha-placar-item {
     flex: 1;
     background: #191919;
-    border-radius: 8px;
-    padding: 6px 4px;
+    border-radius: 9px;
+    padding: 5px 4px;
     text-align: center;
     border: 1px solid #2e2e2e;
 }
 .velha-placar-label {
     display: block;
-    font-size: 0.6rem;
+    font-size: 0.56rem;
     text-transform: uppercase;
-    letter-spacing: 1px;
+    letter-spacing: 0.8px;
     color: #888;
-    margin-bottom: 2px;
+    margin-bottom: 1px;
 }
 .velha-placar-valor {
-    font-size: 1.15rem;
+    font-size: 1.05rem;
     font-weight: 800;
+    line-height: 1.1;
 }
-.velha-x .velha-placar-valor    { color: #ff6b6b; }
-.velha-o .velha-placar-valor    { color: #4dabf7; }
+.velha-x .velha-placar-valor      { color: #ff6b6b; }
+.velha-o .velha-placar-valor      { color: #4dabf7; }
 .velha-empate .velha-placar-valor { color: #f1c40f; }
 
 /* ================= STATUS ================= */
 .velha-status {
     text-align: center;
-    font-size: 0.82rem;
+    font-size: 0.76rem;
     font-weight: 700;
-    margin-bottom: 10px;
-    padding: 7px;
-    border-radius: 8px;
+    padding: 6px 8px;
+    border-radius: 9px;
     background: #191919;
     border: 1px solid #2e2e2e;
+    min-height: 1.25em;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    line-height: 1.2;
+    word-break: break-word;
+    flex-shrink: 0;
 }
 .velha-status.vez-x { color: #ff6b6b; }
 .velha-status.vez-o { color: #4dabf7; }
 
-/* ================= TABULEIRO ================= */
+/* ================= TABULEIRO (FLEXÍVEL, SEM ESTOURAR) ================= */
 .velha-tabuleiro {
     display: grid;
     grid-template-columns: repeat(3, 1fr);
+    grid-template-rows: repeat(3, 1fr);
     gap: 6px;
-    margin-bottom: 10px;
+    width: min(100%, 300px);
+    aspect-ratio: 1 / 1;
+    margin: 0 auto;
+    flex: 1 1 auto;
+    min-height: 160px;
+    max-height: 300px;
+    align-self: center;
 }
 .velha-celula {
     aspect-ratio: 1 / 1;
+    width: 100%;
+    height: 100%;
     border-radius: 10px;
     border: 1px solid #333;
     background: #191919;
     color: #f2f2f2;
-    font-size: 2.2rem;
+    font-size: 2rem;
     font-weight: 800;
     display: flex;
     align-items: center;
@@ -307,57 +375,102 @@ body.green-theme .chat__header #btn-open-velha { border-color: #a3e4c4 !importan
     cursor: pointer;
     transition: background 0.2s, transform 0.15s, box-shadow 0.2s;
     user-select: none;
+    padding: 0;
+    min-height: 0;
+    min-width: 0;
 }
 .velha-celula:hover:not(:disabled) {
     background: #262626;
     transform: scale(1.03);
 }
 .velha-celula:disabled { cursor: default; }
-
 .velha-celula.velha-x { color: #ff6b6b; }
 .velha-celula.velha-o { color: #4dabf7; }
-
-.velha-celula.velha-win {
-    animation: velhaWinPulse 0.8s ease-in-out infinite alternate;
-}
+.velha-celula.velha-win { animation: velhaWinPulse 0.8s ease-in-out infinite alternate; }
 @keyframes velhaWinPulse {
-    from {
-        box-shadow: 0 0 0 0 rgba(46, 204, 113, 0.0);
-        background: #191919;
-    }
-    to {
-        box-shadow: 0 0 0 6px rgba(46, 204, 113, 0.35);
-        background: #1f3a2a;
-    }
+    from { box-shadow: 0 0 0 0 rgba(46, 204, 113, 0.0); background: #191919; }
+    to   { box-shadow: 0 0 0 6px rgba(46, 204, 113, 0.35); background: #1f3a2a; }
 }
 
-/* ================= AÇÕES ================= */
+/* ============================================================
+   ✅ AÇÕES — BOTÕES PADRONIZADOS (3 COLUNAS)
+   ============================================================ */
 .velha-acoes {
-    display: flex;
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 6px;
-    margin-bottom: 8px;
+    width: 100%;
+    flex-shrink: 0;
+    box-sizing: border-box;
 }
 .velha-btn {
-    flex: 1;
-    padding: 8px;
-    border-radius: 8px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    width: 100%;
+    min-height: 38px;
+    padding: 4px 4px;
+    border-radius: 9px;
     border: 1px solid transparent;
-    font-size: 0.75rem;
+    font-size: 0.68rem;
     font-weight: 700;
+    line-height: 1.15;
+    text-align: center;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
     cursor: pointer;
-    transition: 0.2s;
+    box-sizing: border-box;
+    transition: background 0.2s, border-color 0.2s, color 0.2s, transform 0.15s, box-shadow 0.2s, filter 0.15s;
+    -webkit-tap-highlight-color: transparent;
+    outline: none;
 }
+.velha-btn:hover:not(:disabled) { transform: translateY(-1px); filter: brightness(1.08); }
+.velha-btn:active:not(:disabled) { transform: translateY(0); }
+.velha-btn:disabled { opacity: 0.55; cursor: not-allowed; filter: grayscale(0.2); transform: none !important; }
+
 .velha-btn-reset {
     background: cadetblue;
-    color: #fff;
+    color: #ffffff;
+    border-color: #4a8b8d;
+    box-shadow: 0 2px 6px rgba(95, 158, 160, 0.25);
 }
-.velha-btn-reset:hover { background: #467e80; }
+.velha-btn-reset:hover:not(:disabled) { background: #467e80; border-color: #3c6e70; }
+
 .velha-btn-zerar {
     background: #333;
     color: #ddd;
     border-color: #555;
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.2);
 }
-.velha-btn-zerar:hover { background: #444; }
+.velha-btn-zerar:hover:not(:disabled) { background: #444; border-color: #666; color: #fff; }
+
+.velha-btn-desistir {
+    background: #c0392b;
+    color: #ffffff;
+    border-color: #a93226;
+    box-shadow: 0 2px 6px rgba(192, 57, 43, 0.25);
+}
+.velha-btn-desistir:hover:not(:disabled) { background: #d0483a; border-color: #a93226; }
+
+.velha-btn-reset.aguardando {
+    opacity: 0.6;
+    cursor: not-allowed;
+    pointer-events: none;
+    font-size: 0.64rem;
+}
+.velha-btn-reset.voto-oponente {
+    background: #27ae60;
+    border-color: #1e8449;
+    color: #ffffff;
+    font-size: 0.64rem;
+    animation: pulse-voto 1.4s ease-in-out infinite;
+}
+@keyframes pulse-voto {
+    0%, 100% { box-shadow: 0 0 0 0 rgba(39, 174, 96, 0.65); }
+    50%      { box-shadow: 0 0 0 7px rgba(39, 174, 96, 0); }
+}
 
 /* ================= DIFICULDADE ================= */
 .velha-dificuldade {
@@ -365,8 +478,9 @@ body.green-theme .chat__header #btn-open-velha { border-color: #a3e4c4 !importan
     align-items: center;
     justify-content: center;
     gap: 6px;
-    font-size: 0.72rem;
+    font-size: 0.7rem;
     color: #aaa;
+    flex-shrink: 0;
 }
 .velha-dif {
     padding: 4px 8px;
@@ -374,391 +488,135 @@ body.green-theme .chat__header #btn-open-velha { border-color: #a3e4c4 !importan
     border: 1px solid #444;
     background: #2a2a2a;
     color: #ddd;
-    font-size: 0.68rem;
+    font-size: 0.66rem;
     font-weight: 600;
     cursor: pointer;
-    transition: background 0.2s, border-color 0.2s, color 0.2s, transform 0.15s, box-shadow 0.2s;
+    transition: background 0.2s, border-color 0.2s, color 0.2s;
     outline: none;
 }
-.velha-dif:hover {
-    background: #3a3a3a;
-    border-color: cadetblue;
-    color: #ffffff;
-    transform: translateY(-1px);
-    box-shadow: 0 2px 6px rgba(95, 158, 160, 0.35);
-}
+.velha-dif:hover { background: #3a3a3a; border-color: cadetblue; color: #fff; }
 .velha-dif.ativo {
     background: cadetblue !important;
     border-color: cadetblue !important;
     color: #ffffff !important;
     font-weight: 800;
-    box-shadow: 0 0 0 2px rgba(95, 158, 160, 0.45), 0 2px 8px rgba(95, 158, 160, 0.55);
-    transform: scale(1.05);
 }
-.velha-dif.ativo:hover {
-    background: #467e80 !important;
-    border-color: #467e80 !important;
-}
-.velha-dif:focus-visible {
-    outline: 2px solid cadetblue;
-    outline-offset: 2px;
-}
-
-/* ============================================================
-   ✅ TEMAS (claro, azul, rosa, verde)
-   ============================================================ */
-
-/* --- TEMA CLARO --- */
-body.light-theme .velha-modal { background: #ffffff; color: #1c1e21; border-color: #e5e5e5; scrollbar-color: #bbb transparent; }
-body.light-theme .velha-modal::-webkit-scrollbar-thumb { background: #bbb; }
-body.light-theme .velha-placar-item,
-body.light-theme .velha-status,
-body.light-theme .velha-celula { background: #f7f8fa; border-color: #e5e5e5; }
-body.light-theme .velha-celula:hover:not(:disabled) { background: #eef0f3; }
-
-body.light-theme .velha-modo,
-body.light-theme .velha-dif { background: #f0f2f5; color: #1c1e21; border-color: #ccd0d5; }
-body.light-theme .velha-modo:hover,
-body.light-theme .velha-dif:hover { background: #e4e6eb; border-color: cadetblue; color: #1c1e21; }
-body.light-theme .velha-modo.ativo,
-body.light-theme .velha-dif.ativo {
-    background: cadetblue !important;
-    border-color: cadetblue !important;
-    color: #ffffff !important;
-}
-body.light-theme .velha-modo.ativo:hover,
-body.light-theme .velha-dif.ativo:hover {
-    background: #467e80 !important;
-    border-color: #467e80 !important;
-}
-body.light-theme .velha-btn-esc { background: #ffffff; border-color: #ccd0d5; color: #1c1e21; }
-body.light-theme .velha-btn-zerar { background: #f0f2f5; color: #1c1e21; border-color: #ccd0d5; }
-
-/* --- TEMA AZUL --- */
-body.blue-theme .velha-modal { background: #e6f0ff; color: #0f2a4a; border-color: #b3d1ff; scrollbar-color: #99c2ff transparent; }
-body.blue-theme .velha-modal::-webkit-scrollbar-thumb { background: #99c2ff; }
-body.blue-theme .velha-placar-item,
-body.blue-theme .velha-status,
-body.blue-theme .velha-celula { background: #ffffff; border-color: #b3d1ff; }
-body.blue-theme .velha-celula:hover:not(:disabled) { background: #f0f5ff; }
-
-body.blue-theme .velha-modo,
-body.blue-theme .velha-dif { background: #ffffff; color: #0d6efd; border-color: #b3d1ff; }
-body.blue-theme .velha-modo:hover,
-body.blue-theme .velha-dif:hover { background: #f0f5ff; border-color: #0d6efd; color: #0a58ca; }
-body.blue-theme .velha-modo.ativo,
-body.blue-theme .velha-dif.ativo {
-    background: #0d6efd !important;
-    border-color: #0d6efd !important;
-    color: #ffffff !important;
-}
-body.blue-theme .velha-modo.ativo:hover,
-body.blue-theme .velha-dif.ativo:hover {
-    background: #0a58ca !important;
-    border-color: #0a58ca !important;
-}
-body.blue-theme .velha-btn-esc { background: #ffffff; border-color: #b3d1ff; color: #0d6efd; }
-body.blue-theme .velha-btn-zerar { background: #ffffff; color: #0d6efd; border-color: #b3d1ff; }
-
-/* --- TEMA ROSA --- */
-body.pink-theme .velha-modal { background: #fff0f3; color: #4a0e17; border-color: #ffb3c6; scrollbar-color: #ffb3c6 transparent; }
-body.pink-theme .velha-modal::-webkit-scrollbar-thumb { background: #ffb3c6; }
-body.pink-theme .velha-placar-item,
-body.pink-theme .velha-status,
-body.pink-theme .velha-celula { background: #ffffff; border-color: #ffb3c6; }
-body.pink-theme .velha-celula:hover:not(:disabled) { background: #fff5f7; }
-
-body.pink-theme .velha-modo,
-body.pink-theme .velha-dif { background: #ffffff; color: #ff477e; border-color: #ffb3c6; }
-body.pink-theme .velha-modo:hover,
-body.pink-theme .velha-dif:hover { background: #fff0f3; border-color: #ff477e; color: #d6336c; }
-body.pink-theme .velha-modo.ativo,
-body.pink-theme .velha-dif.ativo {
-    background: #ff477e !important;
-    border-color: #ff477e !important;
-    color: #ffffff !important;
-}
-body.pink-theme .velha-modo.ativo:hover,
-body.pink-theme .velha-dif.ativo:hover {
-    background: #ff7096 !important;
-    border-color: #ff7096 !important;
-}
-body.pink-theme .velha-btn-esc { background: #ffffff; border-color: #ffb3c6; color: #ff477e; }
-body.pink-theme .velha-btn-zerar { background: #ffffff; color: #ff477e; border-color: #ffb3c6; }
-
-/* --- TEMA VERDE --- */
-body.green-theme .velha-modal { background: #e8f8f0; color: #0a2e14; border-color: #a3e4c4; scrollbar-color: #a3e4c4 transparent; }
-body.green-theme .velha-modal::-webkit-scrollbar-thumb { background: #a3e4c4; }
-body.green-theme .velha-placar-item,
-body.green-theme .velha-status,
-body.green-theme .velha-celula { background: #ffffff; border-color: #a3e4c4; }
-body.green-theme .velha-celula:hover:not(:disabled) { background: #f2fbf7; }
-
-body.green-theme .velha-modo,
-body.green-theme .velha-dif { background: #ffffff; color: #2ecc71; border-color: #a3e4c4; }
-body.green-theme .velha-modo:hover,
-body.green-theme .velha-dif:hover { background: #e8f8f0; border-color: #2ecc71; color: #27ae60; }
-body.green-theme .velha-modo.ativo,
-body.green-theme .velha-dif.ativo {
-    background: #2ecc71 !important;
-    border-color: #2ecc71 !important;
-    color: #ffffff !important;
-}
-body.green-theme .velha-modo.ativo:hover,
-body.green-theme .velha-dif.ativo:hover {
-    background: #27ae60 !important;
-    border-color: #27ae60 !important;
-}
-body.green-theme .velha-btn-esc { background: #ffffff; border-color: #a3e4c4; color: #2ecc71; }
-body.green-theme .velha-btn-zerar { background: #ffffff; color: #2ecc71; border-color: #a3e4c4; }
-
-/* ============================================================
-   ✅ DESTAQUE DE VITÓRIA POR TEMA
-   ============================================================ */
-
-body.light-theme .velha-celula.velha-win { animation: velhaWinPulseLight 0.8s ease-in-out infinite alternate; }
-@keyframes velhaWinPulseLight {
-    from { box-shadow: 0 0 0 0 rgba(46, 204, 113, 0.0); background: #f7f8fa; }
-    to   { box-shadow: 0 0 0 6px rgba(46, 204, 113, 0.45); background: #d4f5e2; }
-}
-
-body.blue-theme .velha-celula.velha-win { animation: velhaWinPulseBlue 0.8s ease-in-out infinite alternate; }
-@keyframes velhaWinPulseBlue {
-    from { box-shadow: 0 0 0 0 rgba(46, 204, 113, 0.0); background: #ffffff; }
-    to   { box-shadow: 0 0 0 6px rgba(46, 204, 113, 0.45); background: #d4f5e2; }
-}
-
-body.pink-theme .velha-celula.velha-win { animation: velhaWinPulsePink 0.8s ease-in-out infinite alternate; }
-@keyframes velhaWinPulsePink {
-    from { box-shadow: 0 0 0 0 rgba(46, 204, 113, 0.0); background: #ffffff; }
-    to   { box-shadow: 0 0 0 6px rgba(46, 204, 113, 0.45); background: #d4f5e2; }
-}
-
-body.green-theme .velha-celula.velha-win { animation: velhaWinPulseGreen 0.8s ease-in-out infinite alternate; }
-@keyframes velhaWinPulseGreen {
-    from { box-shadow: 0 0 0 0 rgba(46, 204, 113, 0.0); background: #ffffff; }
-    to   { box-shadow: 0 0 0 6px rgba(46, 204, 113, 0.45); background: #d4f5e2; }
-}
-
-.velha-celula.velha-x.velha-win { color: #ff6b6b !important; }
-.velha-celula.velha-o.velha-win { color: #4dabf7 !important; }
 
 /* ================= INFO ONLINE ================= */
 .velha-online-info {
     background: #191919;
     border: 1px solid #2e2e2e;
-    border-radius: 8px;
-    padding: 7px 9px;
+    border-radius: 9px;
+    padding: 6px 8px;
     color: #aaa;
-    font-size: 0.72rem;
-    line-height: 1.35;
+    font-size: 0.68rem;
+    line-height: 1.3;
     text-align: center;
     word-break: break-word;
-}
-body.light-theme .velha-online-info { background: #f7f8fa; color: #65676b; border-color: #e5e5e5; }
-body.blue-theme  .velha-online-info { background: #ffffff; color: #0a58ca; border-color: #b3d1ff; }
-body.pink-theme  .velha-online-info { background: #ffffff; color: #d6336c; border-color: #ffb3c6; }
-body.green-theme .velha-online-info { background: #ffffff; color: #27ae60; border-color: #a3e4c4; }
-
-/* ================= MOBILE ================= */
-@media (max-width: 600px) {
-    .velha-modal { padding: 12px; border-radius: 12px; max-height: 88dvh; }
-    .velha-celula { font-size: 1.8rem; border-radius: 8px; }
-    .velha-header h2 { font-size: 1rem; }
-    .velha-placar-valor { font-size: 1rem; }
-    .velha-modo { font-size: 0.66rem; padding: 7px 4px; }
-    .velha-btn { font-size: 0.7rem; padding: 8px; }
-    .velha-btn-esc { padding: 10px 6px; }
-    .velha-esc-simbolo { font-size: 1.4rem; }
+    flex-shrink: 0;
 }
 
-/* ================= LISTA DE ADVERSÁRIOS ================= */
-.velha-adversarios {
-    margin-bottom: 10px;
-}
-.velha-adversarios-titulo {
-    font-size: 0.72rem;
-    font-weight: 600;
-    color: #aaa;
-    margin-bottom: 6px;
-    text-align: center;
-}
-.velha-adversarios-lista {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 6px;
-    justify-content: center;
-    max-height: 90px;
-    overflow-y: auto;
-    padding: 4px;
-    background: #191919;
-    border: 1px solid #2e2e2e;
-    border-radius: 8px;
-}
-.velha-adversarios-vazio {
-    font-size: 0.72rem;
-    color: #888;
-    text-align: center;
-    padding: 6px;
-}
-.velha-adversario-btn {
-    padding: 6px 12px;
-    border-radius: 20px;
-    border: 1px solid #444;
-    background: #2a2a2a;
-    color: #ddd;
-    font-size: 0.75rem;
-    font-weight: 600;
-    cursor: pointer;
-    transition: background 0.2s, border-color 0.2s, transform 0.15s;
-}
-.velha-adversario-btn:hover {
-    background: #3a3a3a;
-    border-color: cadetblue;
-    transform: scale(1.05);
-}
-.velha-adversario-btn.selecionado {
-    background: cadetblue;
-    border-color: cadetblue;
-    color: #fff;
-    font-weight: 800;
-}
+/* ============================================================
+   ✅ TEMAS (escuro padrão, claro, azul, rosa, verde)
+   ============================================================ */
+
+/* --- TEMA CLARO --- */
+body.light-theme .velha-modal { background: #ffffff; color: #1c1e21; border-color: #e5e5e5; }
+body.light-theme .velha-placar-item,
+body.light-theme .velha-status,
+body.light-theme .velha-celula { background: #f7f8fa; border-color: #e5e5e5; }
+body.light-theme .velha-celula:hover:not(:disabled) { background: #eef0f3; }
+body.light-theme .velha-modo,
+body.light-theme .velha-dif { background: #f0f2f5; color: #1c1e21; border-color: #ccd0d5; }
+body.light-theme .velha-modo:hover,
+body.light-theme .velha-dif:hover { background: #e4e6eb; border-color: cadetblue; color: #1c1e21; }
+body.light-theme .velha-modo.ativo,
+body.light-theme .velha-dif.ativo { background: cadetblue !important; border-color: cadetblue !important; color: #ffffff !important; }
+body.light-theme .velha-btn-esc { background: #ffffff; border-color: #ccd0d5; color: #1c1e21; }
+body.light-theme .velha-btn-zerar { background: #f0f2f5; color: #1c1e21; border-color: #ccd0d5; }
+body.light-theme .velha-btn-zerar:hover:not(:disabled) { background: #e4e6eb; border-color: #b0b3b8; color: #1c1e21; }
+body.light-theme .velha-btn-reset { background: cadetblue; border-color: #4a8b8d; color: #ffffff; }
+body.light-theme .velha-btn-reset:hover:not(:disabled) { background: #467e80; }
 body.light-theme .velha-adversarios-lista { background: #f7f8fa; border-color: #e5e5e5; }
 body.light-theme .velha-adversario-btn { background: #f0f2f5; border-color: #ccd0d5; color: #1c1e21; }
-body.blue-theme  .velha-adversarios-lista { background: #ffffff; border-color: #b3d1ff; }
-body.blue-theme  .velha-adversario-btn { background: #ffffff; border-color: #b3d1ff; color: #0d6efd; }
-body.pink-theme  .velha-adversarios-lista { background: #ffffff; border-color: #ffb3c6; }
-body.pink-theme  .velha-adversario-btn { background: #ffffff; border-color: #ffb3c6; color: #ff477e; }
+body.light-theme .velha-online-info { background: #f7f8fa; color: #65676b; border-color: #e5e5e5; }
+
+/* --- TEMA AZUL --- */
+body.blue-theme .velha-modal { background: #e6f0ff; color: #0f2a4a; border-color: #b3d1ff; }
+body.blue-theme .velha-placar-item,
+body.blue-theme .velha-status,
+body.blue-theme .velha-celula { background: #ffffff; border-color: #b3d1ff; }
+body.blue-theme .velha-celula:hover:not(:disabled) { background: #f0f5ff; }
+body.blue-theme .velha-modo,
+body.blue-theme .velha-dif { background: #ffffff; color: #0d6efd; border-color: #b3d1ff; }
+body.blue-theme .velha-modo:hover,
+body.blue-theme .velha-dif:hover { background: #f0f5ff; border-color: #0d6efd; color: #0a58ca; }
+body.blue-theme .velha-modo.ativo,
+body.blue-theme .velha-dif.ativo { background: #0d6efd !important; border-color: #0d6efd !important; color: #ffffff !important; }
+body.blue-theme .velha-btn-esc { background: #ffffff; border-color: #b3d1ff; color: #0d6efd; }
+body.blue-theme .velha-btn-zerar { background: #ffffff; color: #0d6efd; border-color: #b3d1ff; }
+body.blue-theme .velha-btn-zerar:hover:not(:disabled) { background: #f0f5ff; border-color: #0d6efd; color: #0a58ca; }
+body.blue-theme .velha-btn-reset { background: #0d6efd; border-color: #0a58ca; color: #ffffff; }
+body.blue-theme .velha-btn-reset:hover:not(:disabled) { background: #0a58ca; }
+body.blue-theme .velha-adversarios-lista { background: #ffffff; border-color: #b3d1ff; }
+body.blue-theme .velha-adversario-btn { background: #ffffff; border-color: #b3d1ff; color: #0d6efd; }
+body.blue-theme .velha-online-info { background: #ffffff; color: #0a58ca; border-color: #b3d1ff; }
+
+/* --- TEMA ROSA --- */
+body.pink-theme .velha-modal { background: #fff0f3; color: #4a0e17; border-color: #ffb3c6; }
+body.pink-theme .velha-placar-item,
+body.pink-theme .velha-status,
+body.pink-theme .velha-celula { background: #ffffff; border-color: #ffb3c6; }
+body.pink-theme .velha-celula:hover:not(:disabled) { background: #fff5f7; }
+body.pink-theme .velha-modo,
+body.pink-theme .velha-dif { background: #ffffff; color: #ff477e; border-color: #ffb3c6; }
+body.pink-theme .velha-modo:hover,
+body.pink-theme .velha-dif:hover { background: #fff0f3; border-color: #ff477e; color: #d6336c; }
+body.pink-theme .velha-modo.ativo,
+body.pink-theme .velha-dif.ativo { background: #ff477e !important; border-color: #ff477e !important; color: #ffffff !important; }
+body.pink-theme .velha-btn-esc { background: #ffffff; border-color: #ffb3c6; color: #ff477e; }
+body.pink-theme .velha-btn-zerar { background: #ffffff; color: #ff477e; border-color: #ffb3c6; }
+body.pink-theme .velha-btn-zerar:hover:not(:disabled) { background: #fff0f3; border-color: #ff477e; color: #d6336c; }
+body.pink-theme .velha-btn-reset { background: #ff477e; border-color: #d6336c; color: #ffffff; }
+body.pink-theme .velha-btn-reset:hover:not(:disabled) { background: #ff7096; }
+body.pink-theme .velha-adversarios-lista { background: #ffffff; border-color: #ffb3c6; }
+body.pink-theme .velha-adversario-btn { background: #ffffff; border-color: #ffb3c6; color: #ff477e; }
+body.pink-theme .velha-online-info { background: #ffffff; color: #d6336c; border-color: #ffb3c6; }
+
+/* --- TEMA VERDE --- */
+body.green-theme .velha-modal { background: #e8f8f0; color: #0a2e14; border-color: #a3e4c4; }
+body.green-theme .velha-placar-item,
+body.green-theme .velha-status,
+body.green-theme .velha-celula { background: #ffffff; border-color: #a3e4c4; }
+body.green-theme .velha-celula:hover:not(:disabled) { background: #f2fbf7; }
+body.green-theme .velha-modo,
+body.green-theme .velha-dif { background: #ffffff; color: #2ecc71; border-color: #a3e4c4; }
+body.green-theme .velha-modo:hover,
+body.green-theme .velha-dif:hover { background: #e8f8f0; border-color: #2ecc71; color: #27ae60; }
+body.green-theme .velha-modo.ativo,
+body.green-theme .velha-dif.ativo { background: #2ecc71 !important; border-color: #2ecc71 !important; color: #ffffff !important; }
+body.green-theme .velha-btn-esc { background: #ffffff; border-color: #a3e4c4; color: #2ecc71; }
+body.green-theme .velha-btn-zerar { background: #ffffff; color: #2ecc71; border-color: #a3e4c4; }
+body.green-theme .velha-btn-zerar:hover:not(:disabled) { background: #e8f8f0; border-color: #2ecc71; color: #27ae60; }
+body.green-theme .velha-btn-reset { background: #2ecc71; border-color: #27ae60; color: #ffffff; }
+body.green-theme .velha-btn-reset:hover:not(:disabled) { background: #27ae60; }
 body.green-theme .velha-adversarios-lista { background: #ffffff; border-color: #a3e4c4; }
 body.green-theme .velha-adversario-btn { background: #ffffff; border-color: #a3e4c4; color: #2ecc71; }
+body.green-theme .velha-online-info { background: #ffffff; color: #27ae60; border-color: #a3e4c4; }
 
+/* ================= DESTAQUE DE VITÓRIA ================= */
+body.light-theme .velha-celula.velha-win { animation: velhaWinPulseLight 0.8s ease-in-out infinite alternate; }
+@keyframes velhaWinPulseLight { from { box-shadow: 0 0 0 0 rgba(46,204,113,0); background: #f7f8fa; } to { box-shadow: 0 0 0 6px rgba(46,204,113,0.45); background: #d4f5e2; } }
+body.blue-theme .velha-celula.velha-win { animation: velhaWinPulseBlue 0.8s ease-in-out infinite alternate; }
+@keyframes velhaWinPulseBlue { from { box-shadow: 0 0 0 0 rgba(46,204,113,0); background: #ffffff; } to { box-shadow: 0 0 0 6px rgba(46,204,113,0.45); background: #d4f5e2; } }
+body.pink-theme .velha-celula.velha-win { animation: velhaWinPulsePink 0.8s ease-in-out infinite alternate; }
+@keyframes velhaWinPulsePink { from { box-shadow: 0 0 0 0 rgba(46,204,113,0); background: #ffffff; } to { box-shadow: 0 0 0 6px rgba(46,204,113,0.45); background: #d4f5e2; } }
+body.green-theme .velha-celula.velha-win { animation: velhaWinPulseGreen 0.8s ease-in-out infinite alternate; }
+@keyframes velhaWinPulseGreen { from { box-shadow: 0 0 0 0 rgba(46,204,113,0); background: #ffffff; } to { box-shadow: 0 0 0 6px rgba(46,204,113,0.45); background: #d4f5e2; } }
+.velha-celula.velha-x.velha-win { color: #ff6b6b !important; }
+.velha-celula.velha-o.velha-win { color: #4dabf7 !important; }
 
-/* ================= MOBILE (compacto) ================= */
-@media (max-width: 600px) {
-    .velha-modal {
-        padding: 10px;
-        border-radius: 12px;
-        max-height: 94dvh;
-        max-width: 340px;          /* ✅ modal mais estreito */
-    }
-
-    .velha-header {
-        margin-bottom: 6px;
-    }
-    .velha-header h2 {
-        font-size: 0.95rem;
-    }
-    .velha-close {
-        font-size: 1.4rem;
-        padding: 0 4px;
-    }
-
-    /* Modos: botões menores e texto curto */
-    .velha-modos {
-        gap: 4px;
-        margin-bottom: 6px;
-    }
-    .velha-modo {
-        font-size: 0.62rem;
-        padding: 6px 4px;
-        white-space: nowrap;
-        overflow: hidden;
-        text-overflow: ellipsis;
-    }
-
-    /* Adversários: lista mais baixa */
-    .velha-adversarios {
-        margin-bottom: 6px;
-    }
-    .velha-adversarios-titulo {
-        font-size: 0.65rem;
-        margin-bottom: 4px;
-    }
-    .velha-adversarios-lista {
-        max-height: 70px;
-        padding: 3px;
-    }
-    .velha-adversario-btn {
-        font-size: 0.68rem;
-        padding: 5px 10px;
-    }
-
-    /* Escolha X/O: botões mais baixos */
-    .velha-escolha {
-        gap: 6px;
-        margin-bottom: 6px;
-    }
-    .velha-btn-esc {
-        padding: 8px 6px;
-    }
-    .velha-esc-simbolo {
-        font-size: 1.3rem;
-    }
-
-    /* Placar: compacto */
-    .velha-placar {
-        gap: 4px;
-        margin-bottom: 6px;
-    }
-    .velha-placar-item {
-        padding: 4px 2px;
-    }
-    .velha-placar-label {
-        font-size: 0.52rem;
-        margin-bottom: 1px;
-    }
-    .velha-placar-valor {
-        font-size: 0.95rem;
-    }
-
-    /* Status: uma linha só */
-    .velha-status {
-        font-size: 0.72rem;
-        padding: 5px;
-        margin-bottom: 6px;
-    }
-
-    /* ✅ TABULEIRO: limitado e centralizado */
-    .velha-tabuleiro {
-        width: min(100%, 260px);   /* ✅ nunca passa de 260px */
-        margin: 0 auto 6px;        /* ✅ centraliza */
-        gap: 4px;
-    }
-    .velha-celula {
-        font-size: 1.6rem;
-        border-radius: 8px;
-    }
-
-    /* Ações: botões menores */
-    .velha-acoes {
-        gap: 4px;
-        margin-bottom: 6px;
-    }
-    .velha-btn {
-        font-size: 0.65rem;
-        padding: 6px 4px;
-    }
-
-    /* Dificuldade: compacta */
-    .velha-dificuldade {
-        font-size: 0.65rem;
-        gap: 4px;
-    }
-    .velha-dif {
-        font-size: 0.6rem;
-        padding: 3px 6px;
-    }
-
-    /* Info online: menor */
-    .velha-online-info {
-        font-size: 0.65rem;
-        padding: 5px 7px;
-    }
-}
-
-
-
-/* ================= PiP DO JOGO DA VELHA ================= */
+/* ================= PiP ================= */
 .velha-pip {
     position: fixed;
     right: 18px;
@@ -781,19 +639,9 @@ body.green-theme .velha-adversario-btn { background: #ffffff; border-color: #a3e
     -webkit-user-select: none;
     user-select: none;
 }
-.velha-pip.show {
-    display: flex;
-    opacity: 1;
-    transform: translateY(0) scale(1);
-}
-.velha-pip:hover {
-    box-shadow: 0 14px 38px rgba(0, 0, 0, 0.75);
-    border-color: cadetblue;
-}
-.velha-pip.minha-vez {
-    border-color: #2ecc71;
-    box-shadow: 0 0 16px rgba(46, 204, 113, 0.55);
-}
+.velha-pip.show { display: flex; opacity: 1; transform: translateY(0) scale(1); }
+.velha-pip:hover { box-shadow: 0 14px 38px rgba(0, 0, 0, 0.75); border-color: cadetblue; }
+.velha-pip.minha-vez { border-color: #2ecc71; box-shadow: 0 0 16px rgba(46, 204, 113, 0.55); }
 .velha-pip.dragging {
     cursor: grabbing;
     transition: none;
@@ -811,12 +659,7 @@ body.green-theme .velha-adversario-btn { background: #ffffff; border-color: #a3e
     font-weight: 700;
     gap: 4px;
 }
-.velha-pip-title {
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    flex: 1;
-}
+.velha-pip-title { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex: 1; }
 .velha-pip-expand {
     background: transparent;
     border: none;
@@ -828,7 +671,6 @@ body.green-theme .velha-adversario-btn { background: #ffffff; border-color: #a3e
 }
 .velha-pip-expand:hover { color: #fff; }
 
-/* Mini-tabuleiro 3x3 */
 .velha-pip-board {
     display: grid;
     grid-template-columns: repeat(3, 1fr);
@@ -852,18 +694,9 @@ body.green-theme .velha-adversario-btn { background: #ffffff; border-color: #a3e
     line-height: 1;
     color: #f2f2f2;
 }
-.velha-pip-cell.velha-pip-x {
-    color: #4fc3f7;
-    text-shadow: 0 0 6px rgba(79, 195, 247, 0.6);
-}
-.velha-pip-cell.velha-pip-o {
-    color: #ff8a80;
-    text-shadow: 0 0 6px rgba(255, 138, 128, 0.6);
-}
-.velha-pip-cell.velha-pip-win {
-    background: #1e5f3f;
-    box-shadow: inset 0 0 0 2px #2ecc71;
-}
+.velha-pip-cell.velha-pip-x { color: #4fc3f7; text-shadow: 0 0 6px rgba(79,195,247,0.6); }
+.velha-pip-cell.velha-pip-o { color: #ff8a80; text-shadow: 0 0 6px rgba(255,138,128,0.6); }
+.velha-pip-cell.velha-pip-win { background: #1e5f3f; box-shadow: inset 0 0 0 2px #2ecc71; }
 .velha-pip-status {
     padding: 5px 8px;
     font-size: 0.68rem;
@@ -876,104 +709,227 @@ body.green-theme .velha-adversario-btn { background: #ffffff; border-color: #a3e
     text-overflow: ellipsis;
 }
 
-/* Temas no PiP (mesmos do Damas) */
+/* Temas PiP */
 body.light-theme .velha-pip { background: #ffffff; color: #1c1e21; border-color: #ccd0d5; }
 body.light-theme .velha-pip-header { background: #f0f2f5; color: #1c1e21; }
 body.light-theme .velha-pip-status { background: #f7f8fa; color: #0f6b6e; }
 body.light-theme .velha-pip-board { background: #e6e8eb; }
 body.light-theme .velha-pip-cell { background: #f7f8fa; color: #1c1e21; }
-
 body.blue-theme .velha-pip { background: #e6f0ff; color: #0f2a4a; border-color: #b3d1ff; }
 body.blue-theme .velha-pip-header { background: #d0e2ff; color: #0f2a4a; }
 body.blue-theme .velha-pip-status { background: #ffffff; color: #0d6efd; }
 body.blue-theme .velha-pip-board { background: #cfe0ff; }
 body.blue-theme .velha-pip-cell { background: #ffffff; color: #0f2a4a; }
-
 body.pink-theme .velha-pip { background: #fff0f3; color: #4a0e17; border-color: #ffb3c6; }
 body.pink-theme .velha-pip-header { background: #ffe0e6; color: #4a0e17; }
 body.pink-theme .velha-pip-status { background: #ffffff; color: #ff477e; }
 body.pink-theme .velha-pip-board { background: #ffd6de; }
 body.pink-theme .velha-pip-cell { background: #ffffff; color: #4a0e17; }
-
 body.green-theme .velha-pip { background: #e8f8f0; color: #0a2e14; border-color: #a3e4c4; }
 body.green-theme .velha-pip-header { background: #d1f2e0; color: #0a2e14; }
 body.green-theme .velha-pip-status { background: #ffffff; color: #1e8449; }
 body.green-theme .velha-pip-board { background: #c8ebd8; }
 body.green-theme .velha-pip-cell { background: #ffffff; color: #0a2e14; }
 
-/* Botão de minimizar no header do modal */
-.velha-header-actions {
-    display: flex;
-    align-items: center;
-    gap: 6px;
+/* ================= MOBILE (≤600px) ================= */
+@media (max-width: 600px) {
+    .velha-overlay { padding: 8px; }
+
+    .velha-modal {
+        padding: 11px;
+        border-radius: 14px;
+        max-width: 350px;
+        max-height: calc(100dvh - 16px);
+        gap: 6px;
+    }
+
+    .velha-header h2 { font-size: 0.95rem; }
+    .velha-minimize, .velha-close { width: 30px; height: 30px; }
+    .velha-close { font-size: 1.35rem; }
+    .velha-minimize svg { width: 14px; height: 14px; }
+
+    .velha-modos { gap: 5px; }
+    .velha-modo { font-size: 0.68rem; padding: 7px 5px; border-radius: 8px; }
+
+    .velha-adversarios-titulo { font-size: 0.64rem; }
+    .velha-adversarios-lista { max-height: 60px; padding: 4px; border-radius: 8px; }
+    .velha-adversario-btn { font-size: 0.68rem; padding: 5px 10px; }
+
+    .velha-escolha { gap: 6px; }
+    .velha-btn-esc { padding: 8px 5px; }
+    .velha-esc-simbolo { font-size: 1.3rem; }
+
+    .velha-placar { gap: 5px; }
+    .velha-placar-item { padding: 4px 3px; border-radius: 8px; }
+    .velha-placar-label { font-size: 0.5rem; }
+    .velha-placar-valor { font-size: 0.95rem; }
+
+    .velha-status { font-size: 0.7rem; padding: 5px 7px; border-radius: 8px; }
+
+    /* Tabuleiro flexível no mobile */
+    .velha-tabuleiro {
+        width: min(100%, 280px);
+        max-height: 280px;
+        gap: 5px;
+        min-height: 150px;
+    }
+    .velha-celula { font-size: 1.75rem; border-radius: 9px; }
+
+    .velha-acoes { gap: 5px; }
+    .velha-btn {
+        min-height: 36px;
+        font-size: 0.62rem;
+        padding: 4px 3px;
+        border-radius: 8px;
+        gap: 3px;
+    }
+    .velha-btn-reset.aguardando,
+    .velha-btn-reset.voto-oponente { font-size: 0.58rem; }
+
+    .velha-dificuldade { font-size: 0.64rem; gap: 4px; }
+    .velha-dif { font-size: 0.6rem; padding: 3px 7px; }
+
+    .velha-online-info { font-size: 0.64rem; padding: 5px 7px; border-radius: 8px; }
+
+    .velha-pip { width: 132px; right: 10px; bottom: 82px; border-radius: 12px; }
+    .velha-pip-status { font-size: 0.6rem; padding: 4px 6px; }
+    .velha-pip-cell { font-size: 0.85rem; }
 }
-.velha-minimize {
-    background: transparent;
-    color: #aaa;
-    border: none;
-    border-radius: 10px;
-    width: 34px;
-    height: 34px;
-    cursor: pointer;
+
+/* ================= TELAS MUITO BAIXAS (ex.: celular deitado) ================= */
+@media (max-height: 620px) {
+    .velha-modal { gap: 5px; padding: 10px; }
+    .velha-tabuleiro { max-height: 220px; min-height: 130px; }
+    .velha-celula { font-size: 1.5rem; }
+    .velha-status { padding: 4px 6px; font-size: 0.68rem; }
+    .velha-placar-item { padding: 3px; }
+    .velha-btn { min-height: 34px; }
+}
+
+/* ============================================================
+   ✅ ÍCONES NOS BOTÕES — APENAS LEVE CONTORNO (SEM BOLINHA)
+   ============================================================ */
+
+.velha-icone {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    padding: 0;
-    transition: color 0.2s ease, transform 0.15s ease;
-    -webkit-tap-highlight-color: transparent;
+    line-height: 1;
+    font-size: 1em;
+    flex-shrink: 0;
+    /* Sem background, sem border, sem border-radius */
+    background: transparent;
+    border: none;
+    /* Contorno fino via drop-shadow (não afeta layout) */
+    filter:
+        drop-shadow(0 0 0.6px rgba(255, 255, 255, 0.85))
+        drop-shadow(0 0 0.6px rgba(0, 0, 0, 0.55));
 }
-.velha-minimize svg {
-    display: block;
-    width: 16px;
-    height: 16px;
-    pointer-events: none;
+
+/* Em botões de fundo claro (Zerar Placar), inverte o contorno para escuro */
+.velha-btn-zerar .velha-icone {
+    filter:
+        drop-shadow(0 0 0.6px rgba(0, 0, 0, 0.65))
+        drop-shadow(0 0 0.6px rgba(255, 255, 255, 0.9));
 }
-.velha-minimize:hover {
-    color: #fff;
-    transform: scale(1.06);
+
+/* Em botões coloridos (Reset / Desistir), contorno branco + sombra escura leve */
+.velha-btn-reset .velha-icone,
+.velha-btn-desistir .velha-icone {
+    filter:
+        drop-shadow(0 0 0.7px rgba(255, 255, 255, 0.9))
+        drop-shadow(0 0.5px 0.7px rgba(0, 0, 0, 0.55));
 }
-.velha-minimize:active {
-    transform: scale(0.94);
+
+/* Modos Online / CPU */
+.velha-modo .velha-icone {
+    filter:
+        drop-shadow(0 0 0.6px rgba(255, 255, 255, 0.85))
+        drop-shadow(0 0 0.6px rgba(0, 0, 0, 0.55));
 }
+.velha-modo.ativo .velha-icone {
+    filter:
+        drop-shadow(0 0 0.7px rgba(255, 255, 255, 0.95))
+        drop-shadow(0 0.5px 0.7px rgba(0, 0, 0, 0.55));
+}
+
+/* Temas claros: botão Zerar Placar continua com contorno escuro */
+body.light-theme .velha-btn-zerar .velha-icone,
+body.blue-theme  .velha-btn-zerar .velha-icone,
+body.pink-theme  .velha-btn-zerar .velha-icone,
+body.green-theme .velha-btn-zerar .velha-icone {
+    filter:
+        drop-shadow(0 0 0.6px rgba(0, 0, 0, 0.65))
+        drop-shadow(0 0 0.6px rgba(255, 255, 255, 0.9));
+}
+
+/* Mantém alinhamento vertical do texto + ícone */
+.velha-btn,
+.velha-modo {
+    line-height: 1;
+}
+
+/* ============================================================
+   ✅ CONTORNO DOS ÍCONES — AJUSTE MOBILE
+   ============================================================ */
 
 @media (max-width: 600px) {
-    .velha-minimize {
-        width: 40px;
-        height: 40px;
-        border-radius: 12px;
+    /* Contorno um pouco mais forte no celular para compensar o tamanho menor */
+    .velha-icone {
+        filter:
+            drop-shadow(0 0 0.9px rgba(255, 255, 255, 0.9))
+            drop-shadow(0 0 0.9px rgba(0, 0, 0, 0.6));
+        text-shadow:
+            0 0 1px rgba(255, 255, 255, 0.85),
+            0 0 1px rgba(0, 0, 0, 0.55);
     }
-    .velha-minimize svg {
-        width: 18px;
-        height: 18px;
+
+    .velha-btn-zerar .velha-icone,
+    body.light-theme .velha-btn-zerar .velha-icone,
+    body.blue-theme  .velha-btn-zerar .velha-icone,
+    body.pink-theme  .velha-btn-zerar .velha-icone,
+    body.green-theme .velha-btn-zerar .velha-icone {
+        filter:
+            drop-shadow(0 0 0.9px rgba(0, 0, 0, 0.7))
+            drop-shadow(0 0 0.9px rgba(255, 255, 255, 0.9));
+        text-shadow:
+            0 0 1px rgba(0, 0, 0, 0.65),
+            0 0 1px rgba(255, 255, 255, 0.85);
     }
-    .velha-pip {
-        width: 132px;
-        right: 10px;
-        bottom: 82px;
-        border-radius: 12px;
+
+    .velha-btn-reset .velha-icone,
+    .velha-btn-desistir .velha-icone,
+    .velha-modo .velha-icone,
+    .velha-modo.ativo .velha-icone {
+        filter:
+            drop-shadow(0 0 0.9px rgba(255, 255, 255, 0.95))
+            drop-shadow(0 0.5px 0.9px rgba(0, 0, 0, 0.6));
+        text-shadow:
+            0 0 1px rgba(255, 255, 255, 0.9),
+            0 0.5px 1px rgba(0, 0, 0, 0.55);
     }
-    .velha-pip-status {
-        font-size: 0.62rem;
-        padding: 4px 6px;
-    }
-    .velha-pip-cell {
-        font-size: 0.85rem;
+
+    /* Garante que a .velha-icone acompanhe o tamanho do botão no mobile */
+    .velha-icone {
+        font-size: 1em;
+        width: auto;
+        height: auto;
+        min-width: 0;
+        min-height: 0;
+        padding: 0;
+        margin: 0;
+        border-radius: 0;
+        background: transparent;
+        border: none;
+        box-shadow: none;
     }
 }
 
-.velha-btn-reset.aguardando {
-    opacity: 0.55;
-    cursor: not-allowed;
-    pointer-events: none;
-}
-
-.velha-btn-reset.voto-oponente {
-    background: #2ecc71;
-    color: #fff;
-    animation: pulse-voto 1.4s ease-in-out infinite;
-}
-
-@keyframes pulse-voto {
-    0%, 100% { box-shadow: 0 0 0 0 rgba(46, 204, 113, 0.7); }
-    50%      { box-shadow: 0 0 0 8px rgba(46, 204, 113, 0); }
+/* Telas muito pequenas: contorno levemente mais presente */
+@media (max-width: 360px) {
+    .velha-icone {
+        filter:
+            drop-shadow(0 0 1px rgba(255, 255, 255, 0.95))
+            drop-shadow(0 0 1px rgba(0, 0, 0, 0.65));
+    }
 }
