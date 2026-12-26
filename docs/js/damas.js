@@ -634,20 +634,14 @@ export const iniciarJogoDamas = (db, user) => {
             modal.classList.remove("show");
             modoPipDamas = false;
             document.getElementById("damas-pip")?.classList.remove("show");
+            document.body.style.overflow = "";
         });
 
-        // ✅ Clique fora: minimiza para PiP se estiver jogando/aguardando na mesa; senão fecha
+        // ✅ Clique fora: SEMPRE minimiza para PiP (nunca fecha sozinho)
         modal.addEventListener("click", (e) => {
             if (e.target !== modal) return;
             e.stopPropagation();
-            const estouNaMesa = estadoAtual && (estadoAtual.whiteId === idUsuario || estadoAtual.blackId === idUsuario);
-            if (estouNaMesa && (estadoAtual.status === "jogando" || estadoAtual.status === "aguardando")) {
-                entrarModoPipDamas();
-            } else {
-                modal.classList.remove("show");
-                modoPipDamas = false;
-                document.getElementById("damas-pip")?.classList.remove("show");
-            }
+            entrarModoPipDamas();
         });
     }
 
@@ -687,6 +681,7 @@ export const iniciarJogoDamas = (db, user) => {
         if (!modal || !pip) return;
         modoPipDamas = true;
         modal.classList.remove("show");
+        document.body.style.overflow = "";
         pip.classList.add("show");
         renderizar();
     }
@@ -698,6 +693,7 @@ export const iniciarJogoDamas = (db, user) => {
         modoPipDamas = false;
         if (pip) pip.classList.remove("show");
         modal.classList.add("show");
+        document.body.style.overflow = "hidden";
         renderizar();
     }
 
@@ -923,8 +919,13 @@ export const iniciarJogoDamas = (db, user) => {
         let textoStatus = "";
         let textoPip = "";
         if (st.status === "aguardando") {
-            textoStatus = "Aguardando jogadores entrarem na mesa...";
-            textoPip = "Aguardando oponente...";
+            const ninguemNaMesa = !st.whiteId && !st.blackId;
+            textoStatus = ninguemNaMesa
+                ? "Escolha uma cor para entrar na mesa..."
+                : "Aguardando jogadores entrarem na mesa...";
+            textoPip = ninguemNaMesa
+                ? "Escolha uma cor..."
+                : "Aguardando oponente...";
         } else if (st.status === "finalizado") {
             textoStatus = `🏆 Vitória de ${formatarNome(st.winner)}!`;
             textoPip = `🏆 ${formatarNome(st.winner)} venceu!`;
