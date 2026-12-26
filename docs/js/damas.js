@@ -35,7 +35,6 @@ const formatarNome = (nome) => {
 let audioCtxDamas = null;
 
 const tocarSomDamas = (tipo) => {
-    // Respeita o botão de som do chat (se estiver mutado, não toca)
     const btnSom = document.getElementById("btn-som");
     if (btnSom && btnSom.classList.contains("muted")) return;
 
@@ -51,7 +50,6 @@ const tocarSomDamas = (tipo) => {
         const agora = audioCtxDamas.currentTime;
 
         if (tipo === "mover") {
-            // Som seco de peça tocando o tabuleiro
             const osc = audioCtxDamas.createOscillator();
             const gain = audioCtxDamas.createGain();
             osc.type = "triangle";
@@ -65,10 +63,9 @@ const tocarSomDamas = (tipo) => {
             gain.connect(audioCtxDamas.destination);
             osc.start(agora);
             osc.stop(agora + 0.09);
-        } 
+        }
         else if (tipo === "dama") {
-            // Arpejo rápido brilhante ao promover para Dama (👑)
-            const notas = [523.25, 659.25, 783.99, 1046.5]; // Dó, Mi, Sol, Dó agudo
+            const notas = [523.25, 659.25, 783.99, 1046.5];
             notas.forEach((freq, i) => {
                 const osc = audioCtxDamas.createOscillator();
                 const gain = audioCtxDamas.createGain();
@@ -83,9 +80,8 @@ const tocarSomDamas = (tipo) => {
                 osc.start(agora + i * 0.07);
                 osc.stop(agora + i * 0.07 + 0.22);
             });
-        } 
+        }
         else if (tipo === "vitoria") {
-            // Fanfarra de vitória
             const notas = [523.25, 659.25, 783.99, 1046.5, 783.99, 1046.5];
             const tempos = [0, 0.11, 0.22, 0.33, 0.50, 0.64];
             const duracoes = [0.12, 0.12, 0.12, 0.16, 0.13, 0.45];
@@ -121,7 +117,6 @@ const obterCapturasDaPeca = (tab, idx, turno) => {
     const movimentos = [];
 
     if (!ehDama(peca)) {
-        // Peça comum captura 1 casa nas 4 diagonais
         for (const [dr, dc] of dirs) {
             const rMeio = r0 + dr;
             const cMeio = c0 + dc;
@@ -141,7 +136,6 @@ const obterCapturasDaPeca = (tab, idx, turno) => {
             }
         }
     } else {
-        // Dama voadora captura à distância na diagonal
         for (const [dr, dc] of dirs) {
             let r = r0 + dr;
             let c = c0 + dc;
@@ -158,10 +152,10 @@ const obterCapturasDaPeca = (tab, idx, turno) => {
                         });
                     }
                 } else if (ehInimiga(atual, turno)) {
-                    if (inimigoIdx !== -1) break; // Não pula duas peças seguidas
+                    if (inimigoIdx !== -1) break;
                     inimigoIdx = r * 8 + c;
                 } else {
-                    break; // Peça própria bloqueando
+                    break;
                 }
                 r += dr;
                 c += dc;
@@ -213,7 +207,6 @@ const obterTodosMovimentosValidos = (tab, turno, pecaForcada = null) => {
             capturas = capturas.concat(obterCapturasDaPeca(tab, i, turno));
         }
     }
-    // Captura obrigatória
     if (capturas.length > 0) return capturas;
     if (pecaForcada !== null) return [];
 
@@ -226,7 +219,7 @@ const obterTodosMovimentosValidos = (tab, turno, pecaForcada = null) => {
     return simples;
 };
 
-// ================= INJEÇÃO DE ESTILOS =================
+// ================= INJEÇÃO DE ESTILOS (MODAL + PiP ARRASTÁVEL) =================
 const injetarEstilosDamas = () => {
     if (document.getElementById("damas-styles")) return;
     const style = document.createElement("style");
@@ -265,6 +258,39 @@ const injetarEstilosDamas = () => {
             padding-bottom: 8px;
         }
         .damas-header h3 { font-size: 1.05rem; margin: 0; }
+        .damas-header-actions {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+        .damas-minimize {
+            background: transparent;
+            color: #aaa;
+            border: none;
+            border-radius: 10px;
+            width: 34px;
+            height: 34px;
+            cursor: pointer;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            padding: 0;
+            transition: color 0.2s ease, transform 0.15s ease;
+            -webkit-tap-highlight-color: transparent;
+        }
+        .damas-minimize svg {
+            display: block;
+            width: 16px;
+            height: 16px;
+            pointer-events: none;
+        }
+        .damas-minimize:hover {
+            color: #fff;
+            transform: scale(1.06);
+        }
+        .damas-minimize:active {
+            transform: scale(0.94);
+        }
         .damas-close {
             background: none;
             border: none;
@@ -272,6 +298,11 @@ const injetarEstilosDamas = () => {
             font-size: 1.5rem;
             cursor: pointer;
             line-height: 1;
+            width: 34px;
+            height: 34px;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
         }
         .damas-close:hover { color: #fff; }
         .damas-players {
@@ -304,7 +335,7 @@ const injetarEstilosDamas = () => {
         .damas-board {
             display: grid;
             grid-template-columns: repeat(8, 1fr);
-            grid-template-rows: repeat(8, 1fr); /* Trava a altura igual das 8 linhas */
+            grid-template-rows: repeat(8, 1fr);
             width: min(82vw, 352px);
             height: min(82vw, 352px);
             aspect-ratio: 1 / 1;
@@ -321,7 +352,7 @@ const injetarEstilosDamas = () => {
             position: relative;
             min-width: 0;
             min-height: 0;
-            overflow: hidden; /* Impede que o emoji estique a casa */
+            overflow: hidden;
         }
         .damas-cell.light { background: #e8dcc8; }
         .damas-cell.dark { background: #5c4033; }
@@ -334,7 +365,6 @@ const injetarEstilosDamas = () => {
             background: rgba(46, 204, 113, 0.85);
             box-shadow: 0 0 8px #2ecc71;
         }
-
         .damas-piece {
             width: 78%;
             height: 78%;
@@ -342,11 +372,10 @@ const injetarEstilosDamas = () => {
             display: flex;
             align-items: center;
             justify-content: center;
-            font-size: 1.45rem; /* ⬅️ AUMENTADO (antes era 1rem) */
-            line-height: 1;     /* ⬅️ Mantém a coroa centralizada */
+            font-size: 1.45rem;
+            line-height: 1;
             transition: transform 0.15s, box-shadow 0.15s;
         }
-
         .damas-piece.white {
             background: radial-gradient(circle at 30% 30%, #ffffff, #cfd8dc);
             border: 2px solid #90a4ae;
@@ -387,6 +416,157 @@ const injetarEstilosDamas = () => {
         .damas-btn:hover { filter: brightness(1.1); }
         .damas-btn.danger { background: #c0392b; }
         .damas-btn.secondary { background: #444; }
+
+        /* ================= MODO PiP ARRASTÁVEL (DAMAS) ================= */
+        .damas-pip {
+            position: fixed;
+            right: 18px;
+            bottom: 85px;
+            width: 170px;
+            border-radius: 14px;
+            overflow: hidden;
+            background: #1e1e1e;
+            color: #f2f2f2;
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.6);
+            border: 2px solid rgba(255, 255, 255, 0.2);
+            cursor: grab;
+            z-index: 9998;
+            display: none;
+            flex-direction: column;
+            opacity: 0;
+            transform: translateY(12px) scale(0.96);
+            transition: opacity 0.22s ease, transform 0.22s ease, box-shadow 0.2s ease, border-color 0.2s ease;
+            touch-action: none;
+            -webkit-user-select: none;
+            user-select: none;
+        }
+        .damas-pip.show {
+            display: flex;
+            opacity: 1;
+            transform: translateY(0) scale(1);
+        }
+        .damas-pip:hover {
+            box-shadow: 0 14px 38px rgba(0, 0, 0, 0.75);
+            border-color: cadetblue;
+        }
+        .damas-pip.minha-vez {
+            border-color: #2ecc71;
+            box-shadow: 0 0 16px rgba(46, 204, 113, 0.55);
+        }
+        .damas-pip.dragging {
+            cursor: grabbing;
+            transition: none;
+            box-shadow: 0 18px 48px rgba(0, 0, 0, 0.85);
+            border-color: rgba(255, 255, 255, 0.55);
+            transform: scale(1.03);
+        }
+        .damas-pip-header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 6px 8px;
+            background: rgba(0, 0, 0, 0.45);
+            font-size: 0.72rem;
+            font-weight: 700;
+            gap: 4px;
+        }
+        .damas-pip-title {
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            flex: 1;
+        }
+        .damas-pip-expand {
+            background: transparent;
+            border: none;
+            color: #ccc;
+            font-size: 0.85rem;
+            cursor: pointer;
+            padding: 0 2px;
+            line-height: 1;
+        }
+        .damas-pip-expand:hover { color: #fff; }
+        .damas-pip-board {
+            display: grid;
+            grid-template-columns: repeat(8, 1fr);
+            grid-template-rows: repeat(8, 1fr);
+            width: 100%;
+            aspect-ratio: 1 / 1;
+            pointer-events: none;
+        }
+        .damas-pip-cell {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+        .damas-pip-cell.light { background: #e8dcc8; }
+        .damas-pip-cell.dark { background: #5c4033; }
+        .damas-pip-piece {
+            width: 74%;
+            height: 74%;
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 0.55rem;
+            line-height: 1;
+        }
+        .damas-pip-piece.white {
+            background: #f5f5f5;
+            border: 1px solid #90a4ae;
+            color: #b8860b;
+        }
+        .damas-pip-piece.black {
+            background: #1c1c1c;
+            border: 1px solid #757575;
+            color: #ffd700;
+        }
+        .damas-pip-status {
+            padding: 5px 8px;
+            font-size: 0.68rem;
+            font-weight: 600;
+            text-align: center;
+            background: #252525;
+            color: #9be7ea;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+        /* Temas no PiP */
+        body.light-theme .damas-pip { background: #ffffff; color: #1c1e21; border-color: #ccd0d5; }
+        body.light-theme .damas-pip-header { background: #f0f2f5; color: #1c1e21; }
+        body.light-theme .damas-pip-status { background: #f7f8fa; color: #0f6b6e; }
+        body.blue-theme .damas-pip { background: #e6f0ff; color: #0f2a4a; border-color: #b3d1ff; }
+        body.blue-theme .damas-pip-header { background: #d0e2ff; color: #0f2a4a; }
+        body.blue-theme .damas-pip-status { background: #ffffff; color: #0d6efd; }
+        body.pink-theme .damas-pip { background: #fff0f3; color: #4a0e17; border-color: #ffb3c6; }
+        body.pink-theme .damas-pip-header { background: #ffe0e6; color: #4a0e17; }
+        body.pink-theme .damas-pip-status { background: #ffffff; color: #ff477e; }
+        body.green-theme .damas-pip { background: #e8f8f0; color: #0a2e14; border-color: #a3e4c4; }
+        body.green-theme .damas-pip-header { background: #d1f2e0; color: #0a2e14; }
+        body.green-theme .damas-pip-status { background: #ffffff; color: #1e8449; }
+
+        @media (max-width: 600px) {
+            .damas-minimize {
+                width: 40px;
+                height: 40px;
+                border-radius: 12px;
+            }
+            .damas-minimize svg {
+                width: 18px;
+                height: 18px;
+            }
+            .damas-pip {
+                width: 132px;
+                right: 10px;
+                bottom: 82px;
+                border-radius: 12px;
+            }
+            .damas-pip-status {
+                font-size: 0.62rem;
+                padding: 4px 6px;
+            }
+        }
     `;
     document.head.appendChild(style);
 };
@@ -396,6 +576,12 @@ let unsubDamas = null;
 
 export const iniciarJogoDamas = (db, user) => {
     injetarEstilosDamas();
+
+    let modoPipDamas = false;
+    let estadoAtual = null;
+
+    const nomeUsuario = user?.name || "Anônimo";
+    const idUsuario   = user?.id   || "";
 
     // 1. Botão no cabeçalho do chat
     const headerScroll = document.querySelector(".chat__header-scroll");
@@ -407,7 +593,7 @@ export const iniciarJogoDamas = (db, user) => {
         btnOpen.title = "Abrir jogo de Damas";
         headerScroll.insertBefore(btnOpen, headerScroll.firstChild);
         btnOpen.addEventListener("click", () => {
-            document.getElementById("damas-modal")?.classList.add("show");
+            sairModoPipDamas();
         });
     }
 
@@ -420,7 +606,14 @@ export const iniciarJogoDamas = (db, user) => {
             <div class="damas-box">
                 <div class="damas-header">
                     <h3>♟️ Damas Ao Vivo</h3>
-                    <button class="damas-close" id="damas-close-btn">&times;</button>
+                    <div class="damas-header-actions">
+                        <button type="button" class="damas-minimize" id="damas-minimize-btn" title="Minimizar (Picture-in-Picture)" aria-label="Minimizar jogo">
+                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <line x1="5" y1="12" x2="19" y2="12"></line>
+                            </svg>
+                        </button>
+                        <button type="button" class="damas-close" id="damas-close-btn" aria-label="Fechar">&times;</button>
+                    </div>
                 </div>
                 <div class="damas-players">
                     <div class="damas-player-card" id="card-brancas">⚪ Brancas: <strong>Livre</strong></div>
@@ -432,12 +625,182 @@ export const iniciarJogoDamas = (db, user) => {
             </div>
         `;
         document.body.appendChild(modal);
+
+        document.getElementById("damas-minimize-btn").addEventListener("click", () => {
+            entrarModoPipDamas();
+        });
+
         document.getElementById("damas-close-btn").addEventListener("click", () => {
             modal.classList.remove("show");
+            modoPipDamas = false;
+            document.getElementById("damas-pip")?.classList.remove("show");
         });
+
+        // ✅ Clique fora: minimiza para PiP se estiver jogando/aguardando na mesa; senão fecha
         modal.addEventListener("click", (e) => {
-            if (e.target === modal) modal.classList.remove("show");
+            if (e.target !== modal) return;
+            e.stopPropagation();
+            const estouNaMesa = estadoAtual && (estadoAtual.whiteId === idUsuario || estadoAtual.blackId === idUsuario);
+            if (estouNaMesa && (estadoAtual.status === "jogando" || estadoAtual.status === "aguardando")) {
+                entrarModoPipDamas();
+            } else {
+                modal.classList.remove("show");
+                modoPipDamas = false;
+                document.getElementById("damas-pip")?.classList.remove("show");
+            }
         });
+    }
+
+    // 3. Janela flutuante PiP arrastável
+    if (!document.getElementById("damas-pip")) {
+        const pip = document.createElement("div");
+        pip.id = "damas-pip";
+        pip.className = "damas-pip";
+        pip.setAttribute("role", "button");
+        pip.setAttribute("aria-label", "Voltar para o jogo de Damas");
+        pip.title = "Clique para expandir • Arraste para mover";
+        pip.innerHTML = `
+            <div class="damas-pip-header">
+                <span class="damas-pip-title">♟️ Damas</span>
+                <button type="button" class="damas-pip-expand" title="Expandir">⤢</button>
+            </div>
+            <div class="damas-pip-board" id="damas-pip-board"></div>
+            <div class="damas-pip-status" id="damas-pip-status">Aguardando...</div>
+        `;
+        document.body.appendChild(pip);
+        restaurarPosicaoPipDamas(pip);
+        configurarDragPipDamas(pip);
+
+        pip.addEventListener("click", () => {
+            if (pip.dataset.arrastou === "1") {
+                pip.dataset.arrastou = "0";
+                return;
+            }
+            sairModoPipDamas();
+        });
+    }
+
+    // ---------- FUNÇÕES PiP ----------
+    function entrarModoPipDamas() {
+        const modal = document.getElementById("damas-modal");
+        const pip = document.getElementById("damas-pip");
+        if (!modal || !pip) return;
+        modoPipDamas = true;
+        modal.classList.remove("show");
+        pip.classList.add("show");
+        renderizar();
+    }
+
+    function sairModoPipDamas() {
+        const modal = document.getElementById("damas-modal");
+        const pip = document.getElementById("damas-pip");
+        if (!modal) return;
+        modoPipDamas = false;
+        if (pip) pip.classList.remove("show");
+        modal.classList.add("show");
+        renderizar();
+    }
+
+    function configurarDragPipDamas(pipBox) {
+        let arrastando = false;
+        let moveu = false;
+        let startX = 0, startY = 0;
+        let origLeft = 0, origTop = 0;
+        let pointerId = null;
+
+        const iniciarDrag = (clientX, clientY, id) => {
+            arrastando = true;
+            moveu = false;
+            pointerId = id;
+            startX = clientX;
+            startY = clientY;
+            const rect = pipBox.getBoundingClientRect();
+            origLeft = rect.left;
+            origTop = rect.top;
+            pipBox.style.left = rect.left + "px";
+            pipBox.style.top = rect.top + "px";
+            pipBox.style.right = "auto";
+            pipBox.style.bottom = "auto";
+            pipBox.classList.add("dragging");
+        };
+
+        const moverDrag = (clientX, clientY) => {
+            if (!arrastando) return;
+            const dx = clientX - startX;
+            const dy = clientY - startY;
+            if (!moveu && Math.hypot(dx, dy) > 5) {
+                moveu = true;
+                pipBox.dataset.arrastou = "1";
+            }
+            if (!moveu) return;
+            const rect = pipBox.getBoundingClientRect();
+            const novoLeft = Math.max(8, Math.min(origLeft + dx, window.innerWidth - rect.width - 8));
+            const novoTop = Math.max(8, Math.min(origTop + dy, window.innerHeight - rect.height - 8));
+            pipBox.style.left = novoLeft + "px";
+            pipBox.style.top = novoTop + "px";
+        };
+
+        const finalizarDrag = () => {
+            if (!arrastando) return;
+            arrastando = false;
+            pipBox.classList.remove("dragging");
+            pointerId = null;
+            if (moveu) {
+                try {
+                    const rect = pipBox.getBoundingClientRect();
+                    localStorage.setItem("damas-pip-posicao", JSON.stringify({ left: rect.left, top: rect.top }));
+                } catch (_) {}
+                setTimeout(() => { pipBox.dataset.arrastou = "0"; }, 0);
+            }
+        };
+
+        pipBox.addEventListener("pointerdown", (e) => {
+            if (e.button !== undefined && e.button !== 0) return;
+            iniciarDrag(e.clientX, e.clientY, e.pointerId);
+            try { pipBox.setPointerCapture(e.pointerId); } catch (_) {}
+        });
+        pipBox.addEventListener("pointermove", (e) => {
+            if (!arrastando || e.pointerId !== pointerId) return;
+            moverDrag(e.clientX, e.clientY);
+        });
+        pipBox.addEventListener("pointerup", (e) => {
+            if (e.pointerId !== pointerId) return;
+            finalizarDrag();
+        });
+        pipBox.addEventListener("pointercancel", (e) => {
+            if (e.pointerId !== pointerId) return;
+            finalizarDrag();
+        });
+
+        window.addEventListener("resize", () => {
+            if (!pipBox.classList.contains("show")) return;
+            const rect = pipBox.getBoundingClientRect();
+            if (rect.right > window.innerWidth) {
+                pipBox.style.left = Math.max(8, window.innerWidth - rect.width - 8) + "px";
+            }
+            if (rect.bottom > window.innerHeight) {
+                pipBox.style.top = Math.max(8, window.innerHeight - rect.height - 8) + "px";
+            }
+        });
+    }
+
+    function restaurarPosicaoPipDamas(pipBox) {
+        try {
+            const salvo = localStorage.getItem("damas-pip-posicao");
+            if (!salvo) return;
+            const { left, top } = JSON.parse(salvo);
+            if (typeof left !== "number" || typeof top !== "number") return;
+            requestAnimationFrame(() => {
+                const w = pipBox.offsetWidth || 170;
+                const h = pipBox.offsetHeight || 210;
+                const safeLeft = Math.max(8, Math.min(left, window.innerWidth - w - 8));
+                const safeTop = Math.max(8, Math.min(top, window.innerHeight - h - 8));
+                pipBox.style.left = safeLeft + "px";
+                pipBox.style.top = safeTop + "px";
+                pipBox.style.right = "auto";
+                pipBox.style.bottom = "auto";
+            });
+        } catch (_) {}
     }
 
     const anunciarNoChat = async (texto) => {
@@ -454,11 +817,7 @@ export const iniciarJogoDamas = (db, user) => {
 
     // Estado local
     let selectedIdx = null;
-    let estadoAtual = null;
     const jogoRef = doc(db, ...JOGO_DOC);
-
-    const nomeUsuario = user?.name || "Anônimo";
-    const idUsuario   = user?.id   || "";
 
     const salvarEstado = async (novoEstado) => {
         try {
@@ -478,7 +837,6 @@ export const iniciarJogoDamas = (db, user) => {
         if (mov.captured !== null) tab[mov.captured] = 0;
         tab[mov.to] = peca;
 
-        // Verifica se há nova captura em cadeia com a mesma peça
         let proximasCapturas = [];
         if (mov.captured !== null) {
             proximasCapturas = obterCapturasDaPeca(tab, mov.to, turno);
@@ -494,7 +852,6 @@ export const iniciarJogoDamas = (db, user) => {
             return;
         }
 
-        // Fim do turno: promoção para Dama
         const rDest = Math.floor(mov.to / 8);
         if (peca === 1 && rDest === 0) tab[mov.to] = 2;
         if (peca === 3 && rDest === 7) tab[mov.to] = 4;
@@ -503,7 +860,6 @@ export const iniciarJogoDamas = (db, user) => {
         const movsAdversario = obterTodosMovimentosValidos(tab, proximoTurno);
         selectedIdx = null;
 
-        // Vitória
         if (movsAdversario.length === 0) {
             const vencedorNome = turno === "brancas" ? estadoAtual.whiteName : estadoAtual.blackName;
             const perdedorNome = turno === "brancas" ? estadoAtual.blackName : estadoAtual.whiteName;
@@ -534,6 +890,10 @@ export const iniciarJogoDamas = (db, user) => {
         const actionsEl    = document.getElementById("damas-actions");
         const cardBrancas  = document.getElementById("card-brancas");
         const cardPretas   = document.getElementById("card-pretas");
+        const pipEl        = document.getElementById("damas-pip");
+        const pipBoardEl   = document.getElementById("damas-pip-board");
+        const pipStatusEl  = document.getElementById("damas-pip-status");
+
         if (!boardEl) return;
 
         const st = estadoAtual || {
@@ -559,19 +919,27 @@ export const iniciarJogoDamas = (db, user) => {
         cardBrancas.classList.toggle("active", st.status === "jogando" && st.turn === "brancas");
         cardPretas.classList.toggle("active",  st.status === "jogando" && st.turn === "pretas");
 
-        // Status textual
+        // Status textual (Modal + PiP)
+        let textoStatus = "";
+        let textoPip = "";
         if (st.status === "aguardando") {
-            statusEl.textContent = "Aguardando jogadores entrarem na mesa...";
+            textoStatus = "Aguardando jogadores entrarem na mesa...";
+            textoPip = "Aguardando oponente...";
         } else if (st.status === "finalizado") {
-            statusEl.textContent = `🏆 Vitória de ${formatarNome(st.winner)}!`;
+            textoStatus = `🏆 Vitória de ${formatarNome(st.winner)}!`;
+            textoPip = `🏆 ${formatarNome(st.winner)} venceu!`;
         } else {
             const nomeVez = st.turn === "brancas" ? st.whiteName : st.blackName;
-            statusEl.textContent = minhaVez
+            textoStatus = minhaVez
                 ? (st.mustContinueFrom !== null
                     ? "🔥 Sua vez: continue a captura!"
                     : "🟢 Sua vez de jogar!")
                 : `⏳ Vez de ${formatarNome(nomeVez)} (${st.turn})`;
+            textoPip = minhaVez ? "🟢 Sua vez!" : `⏳ Vez de ${formatarNome(nomeVez)}`;
         }
+        statusEl.textContent = textoStatus;
+        if (pipStatusEl) pipStatusEl.textContent = textoPip;
+        if (pipEl) pipEl.classList.toggle("minha-vez", minhaVez);
 
         // Movimentos válidos
         const todosMovs = minhaVez
@@ -579,7 +947,6 @@ export const iniciarJogoDamas = (db, user) => {
             : [];
         const pecasMoviveis = new Set(todosMovs.map((m) => m.from));
 
-        // Se está em combo obrigatório, força a peça
         if (st.mustContinueFrom !== null && minhaVez) {
             selectedIdx = st.mustContinueFrom;
         }
@@ -591,15 +958,21 @@ export const iniciarJogoDamas = (db, user) => {
             ? todosMovs.filter((m) => m.from === selectedIdx)
             : [];
 
-        // Desenha as 64 casas (inverte se o usuário jogar com as Pretas)
+        // Desenha as 64 casas (Modal + Mini-tabuleiro PiP)
         boardEl.innerHTML = "";
+        if (pipBoardEl) pipBoardEl.innerHTML = "";
+
         const ordem = Array.from({ length: 64 }, (_, i) => (souPretas ? 63 - i : i));
 
         for (const idx of ordem) {
             const r = Math.floor(idx / 8);
             const c = idx % 8;
+            const corCasa = (r + c) % 2 === 1 ? "dark" : "light";
+            const peca = st.board[idx];
+
+            // 1. Casa do modal principal
             const cell = document.createElement("div");
-            cell.className = `damas-cell ${(r + c) % 2 === 1 ? "dark" : "light"}`;
+            cell.className = `damas-cell ${corCasa}`;
 
             const movDestino = destinosValidos.find((m) => m.to === idx);
             if (movDestino) {
@@ -609,7 +982,6 @@ export const iniciarJogoDamas = (db, user) => {
                 });
             }
 
-            const peca = st.board[idx];
             if (peca !== 0) {
                 const pieceEl = document.createElement("div");
                 pieceEl.className = `damas-piece ${ehBranca(peca) ? "white" : "black"}`;
@@ -620,7 +992,6 @@ export const iniciarJogoDamas = (db, user) => {
                     if (selectedIdx === idx) pieceEl.classList.add("selected");
                     pieceEl.addEventListener("click", (e) => {
                         e.stopPropagation();
-                        // Se está em combo obrigatório, não permite desselecionar
                         if (st.mustContinueFrom !== null) {
                             selectedIdx = st.mustContinueFrom;
                         } else {
@@ -632,6 +1003,19 @@ export const iniciarJogoDamas = (db, user) => {
                 cell.appendChild(pieceEl);
             }
             boardEl.appendChild(cell);
+
+            // 2. Casa do mini-tabuleiro PiP
+            if (pipBoardEl) {
+                const pipCell = document.createElement("div");
+                pipCell.className = `damas-pip-cell ${corCasa}`;
+                if (peca !== 0) {
+                    const pipPiece = document.createElement("div");
+                    pipPiece.className = `damas-pip-piece ${ehBranca(peca) ? "white" : "black"}`;
+                    if (ehDama(peca)) pipPiece.textContent = "👑";
+                    pipCell.appendChild(pipPiece);
+                }
+                pipBoardEl.appendChild(pipCell);
+            }
         }
 
         // Botões de ação
@@ -682,13 +1066,11 @@ export const iniciarJogoDamas = (db, user) => {
                 };
                 actionsEl.appendChild(btnP);
             }
-
             if (souBrancas || souPretas) {
                 const btnSairMesa = document.createElement("button");
                 btnSairMesa.className = "damas-btn secondary";
                 btnSairMesa.textContent = "Sair da mesa";
                 btnSairMesa.onclick = async () => {
-                    // Se estava jogando, ao sair volta para "aguardando"
                     const novoStatus = st.status === "jogando" ? "aguardando" : st.status;
                     await salvarEstado({
                         ...st,
@@ -725,7 +1107,6 @@ export const iniciarJogoDamas = (db, user) => {
             actionsEl.appendChild(btnDesistir);
         }
 
-        // Também permite sair da mesa durante a partida
         if (st.status === "jogando" && (souBrancas || souPretas)) {
             const btnSairMesa = document.createElement("button");
             btnSairMesa.className = "damas-btn secondary";
@@ -749,7 +1130,7 @@ export const iniciarJogoDamas = (db, user) => {
             actionsEl.appendChild(btnSairMesa);
         }
 
-            if (st.status === "finalizado" || user?.isAdmin || user?.isModerator || user?.isGuardian || user?.isHelper) {
+        if (st.status === "finalizado" || user?.isAdmin || user?.isModerator || user?.isGuardian || user?.isHelper) {
             const btnReset = document.createElement("button");
             btnReset.className = "damas-btn secondary";
             btnReset.textContent = "🔄 Nova Mesa";
@@ -774,15 +1155,12 @@ export const iniciarJogoDamas = (db, user) => {
             const novoEstado = docSnap.exists() ? docSnap.data() : null;
 
             if (estadoAnterior && novoEstado) {
-                // 1. Verifica vitória
                 if (estadoAnterior.status === "jogando" && novoEstado.status === "finalizado" && novoEstado.winner) {
                     tocarSomDamas("vitoria");
-                } 
-                // 2. Verifica se alguma peça acabou de virar Dama (2 = dama branca, 4 = dama preta)
+                }
                 else if (Array.isArray(estadoAnterior.board) && Array.isArray(novoEstado.board)) {
                     const damasAntes = estadoAnterior.board.filter((p) => p === 2 || p === 4).length;
                     const damasDepois = novoEstado.board.filter((p) => p === 2 || p === 4).length;
-
                     if (damasDepois > damasAntes) {
                         tocarSomDamas("dama");
                     } else if (estadoAnterior.board.join(",") !== novoEstado.board.join(",")) {
